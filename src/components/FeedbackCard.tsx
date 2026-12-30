@@ -1,0 +1,584 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Heart,
+  Loader2,
+  MessageSquareQuote,
+  RotateCcw,
+  Share2,
+  Sparkles,
+  Target,
+  Volume2,
+} from "lucide-react";
+import { getAccentById } from "@/lib/accents";
+import { getScenarioByConfig } from "@/lib/scenarios";
+import { shareOrDownloadScorecard } from "@/lib/share-card";
+import type {
+  FeedbackReport,
+  SessionConfig,
+  TeleprompterFeedback,
+  TranscriptEntry,
+} from "@/lib/types";
+
+interface FeedbackCardProps {
+  config: SessionConfig;
+  durationSeconds: number;
+  transcript: TranscriptEntry[];
+  feedback: FeedbackReport | null;
+  teleprompterMeta?: {
+    roleTitle: string;
+    targetWpm: number;
+    scriptExcerpt: string;
+    feedback: TeleprompterFeedback;
+  };
+  loading: boolean;
+  error: string | null;
+  isSample?: boolean;
+  streakDays?: number;
+  onOpenSupport?: () => void;
+  onPracticeAgain: () => void;
+  onBackToSetup: () => void;
+}
+
+function scoreColor(score: number): string {
+  if (score >= 85) return "text-emerald-700 dark:text-emerald-300";
+  if (score >= 70) return "text-[#8C6B23] dark:text-[#D8BE82]";
+  if (score >= 50) return "text-slate-700 dark:text-slate-300";
+  return "text-slate-600 dark:text-slate-400";
+}
+
+function barColor(score: number): string {
+  if (score >= 85) return "bg-emerald-600 dark:bg-emerald-400";
+  if (score >= 70) return "bg-[#0B162C] dark:bg-[#D8BE82]";
+  if (score >= 50) return "bg-slate-500 dark:bg-slate-400";
+  return "bg-slate-400 dark:bg-slate-500";
+}
+
+function formatDuration(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${mins}m ${secs}s`;
+}
+
+export function FeedbackCard({
+  config,
+  durationSeconds,
+  transcript,
+  feedback,
+  teleprompterMeta,
+  loading,
+  error,
+  isSample = false,
+  streakDays,
+  onOpenSupport,
+  onPracticeAgain,
+  onBackToSetup,
+}: FeedbackCardProps) {
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [shareState, setShareState] = useState<"idle" | "saving" | "done">(
+    "idle"
+  );
+
+  const accent = getAccentById(config.accentId);
+  const scenario = getScenarioByConfig(config);
+
+  const handleShareCard = async () => {
+    if (shareState === "saving") return;
+    setShareState("saving");
+    try {
+      if (teleprompterMeta) {
+        const tp = teleprompterMeta.feedback;
+        await shareOrDownloadScorecard({
+          modeLabel: "TELEPROMPTER STUDIO",
+          title: teleprompterMeta.roleTitle,
+          subtitle: `~${tp.estimatedWpm} words/min · ${formatDuration(durationSeconds)}`,
+          overallScore: tp.overallScore,
+          metrics: [
+            { label: "Clear Speech", score: tp.metrics.enunciation.score },
+            { label: "Speed & Rhythm", score: tp.metrics.pacingAndBreath.score },
+            {
+              label: "Confidence & Tone",
+              score: tp.metrics.broadcastEnergy.score,
+            },
+            {
+              label: "Following the Script",
+              score: tp.metrics.scriptAccuracy.score,
+            },
+          ],
+          highlightText: tp.whatShined[0] || tp.summary,
+          streakDays,
+        });
+      } else if (feedback) {
+        await shareOrDownloadScorecard({
+          modeLabel:
+            config.mode === "interview" ? "JOB INTERVIEW" : "LIVE CONVERSATION",
+          title: scenario.title,
+          subtitle: `${accent.shortLabel} English · ${formatDuration(durationSeconds)}`,
+          overallScore: feedback.overallScore,
+          metrics: [
+            { label: "Clarity", score: feedback.metrics.clarity.score },
+            {
+              label: "Confidence & Pacing",
+              score: feedback.metrics.confidenceAndPacing.score,
+            },
+            { label: "Naturalness", score: feedback.metrics.naturalness.score },
+            {
+              label:
+                config.mode === "interview"
+                  ? "Interview Readiness"
+                  : "How You Handled It",
+              score: feedback.metrics.roleReadiness.score,
+            },
+          ],
+          highlightText: feedback.strengths[0] || feedback.summary,
+          streakDays,
+        });
+      }
+      setShareState("done");
+      setTimeout(() => setShareState("idle"), 2400);
+    } catch {
+      setShareState("idle");
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-4 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FBF6E8] text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#121D35] dark:text-[#D8BE82] dark:ring-[#C9A962]/30">
+          <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+        <h2 className="text-xl font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+          Preparing your Speaking Scorecard...
+        </h2>
+        <p className="max-w-sm text-sm text-slate-600 dark:text-slate-400">
+          Reviewing your clarity, pacing, naturalness, and phrasing upgrades.
+        </p>
+      </div>
+    );
+  }
+
+  // Saved teleprompter take view
+  if (teleprompterMeta) {
+    const tp = teleprompterMeta.feedback;
+    return (
+      <div className="mx-auto w-full max-w-3xl space-y-6 pb-12">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onBackToSetup}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 transition hover:text-[#0B1324] dark:text-slate-300 dark:hover:text-[#F4F2EC]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Home
+          </button>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Teleprompter · {teleprompterMeta.roleTitle} ·{" "}
+            {formatDuration(durationSeconds)}
+          </span>
+        </div>
+
+        <div className="glass-card flex flex-col items-center gap-5 rounded-3xl p-6 sm:flex-row">
+          <div className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-full border-4 border-[#C29F52] bg-[#FBF6E8]/60 dark:border-[#C9A962] dark:bg-[#101B33]">
+            <span className={`text-3xl font-extrabold ${scoreColor(tp.overallScore)}`}>
+              {tp.overallScore}
+            </span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              / 100
+            </span>
+          </div>
+          <div className="space-y-1.5 text-center sm:text-left">
+            <span className="inline-block rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-0.5 text-xs font-semibold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+              ~{tp.estimatedWpm} words/min
+            </span>
+            <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
+              {tp.summary}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {[
+            { label: "Clear Speech", data: tp.metrics.enunciation },
+            { label: "Speed & Rhythm", data: tp.metrics.pacingAndBreath },
+            { label: "Confidence & Tone", data: tp.metrics.broadcastEnergy },
+            { label: "Following the Script", data: tp.metrics.scriptAccuracy },
+          ].map(({ label, data }) => (
+            <div
+              key={label}
+              className="glass-card space-y-2 rounded-2xl p-4"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                  {label}
+                </span>
+                <span className={`text-sm font-bold ${scoreColor(data.score)}`}>
+                  {data.score}
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#EAE5D9] dark:bg-[#16233E]">
+                <div
+                  className={`h-full rounded-full ${barColor(data.score)}`}
+                  style={{ width: `${Math.max(4, Math.min(100, data.score))}%` }}
+                />
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                {data.note}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {tp.wordSpotlights.length > 0 && (
+          <div className="glass-card space-y-2.5 rounded-2xl p-5">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+              <Volume2 className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+              Words to Practice
+            </h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {tp.wordSpotlights.map((spot, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] p-3 dark:border-[#1A2640] dark:bg-[#080F1E]"
+                >
+                  <p className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                    &ldquo;{spot.wordOrPhrase}&rdquo;
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    {spot.tip}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            disabled={shareState === "saving"}
+            onClick={() => void handleShareCard()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-5 py-3 text-sm font-bold text-[#7A5B1A] transition hover:bg-[#F5EBD0] disabled:opacity-60 dark:border-[#C9A962]/45 dark:bg-[#101B33] dark:text-[#E2CB92] dark:hover:bg-[#162544]"
+          >
+            {shareState === "saving" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : shareState === "done" ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              <Share2 className="h-4 w-4" />
+            )}
+            {shareState === "done" ? "Card Ready!" : "Save / Share Card"}
+          </button>
+          <button
+            type="button"
+            onClick={onPracticeAgain}
+            className="gold-shimmer inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 py-3 text-sm font-extrabold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Open Teleprompter Studio
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-6 pb-12">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBackToSetup}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 transition hover:text-[#0B1324] dark:text-slate-300 dark:hover:text-[#F4F2EC]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Home
+        </button>
+        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          {isSample && (
+            <span className="rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-0.5 font-semibold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+              Sample Preview
+            </span>
+          )}
+          <span>{accent.shortLabel}</span>
+          <span>·</span>
+          <span>{scenario.title}</span>
+          <span>·</span>
+          <span>{formatDuration(durationSeconds)}</span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-300" />
+          <p>{error}</p>
+        </div>
+      )}
+
+      {feedback && (
+        <>
+          {/* Score Hero */}
+          <div className="glass-card flex flex-col items-center gap-5 rounded-3xl p-6 sm:flex-row sm:p-7">
+            <div className="flex h-28 w-28 shrink-0 flex-col items-center justify-center rounded-full border-4 border-[#C29F52] bg-[#FBF6E8]/60 dark:border-[#C9A962] dark:bg-[#101B33]">
+              <span
+                className={`text-3xl font-extrabold ${scoreColor(feedback.overallScore)}`}
+              >
+                {feedback.overallScore}
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                / 100
+              </span>
+            </div>
+            <div className="space-y-2 text-center sm:text-left">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+                <Sparkles className="h-3.5 w-3.5" />
+                {config.mode === "interview"
+                  ? "Interview Scorecard"
+                  : "Speaking Confidence Report"}
+              </div>
+              <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200 sm:text-base">
+                {feedback.summary}
+              </p>
+            </div>
+          </div>
+
+          {/* 4 Metrics */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {[
+              { label: "Clarity", data: feedback.metrics.clarity },
+              {
+                label: "Confidence & Pacing",
+                data: feedback.metrics.confidenceAndPacing,
+              },
+              { label: "Naturalness", data: feedback.metrics.naturalness },
+              {
+                label:
+                  config.mode === "interview"
+                    ? "Interview Readiness"
+                    : "How You Handled It",
+                data: feedback.metrics.roleReadiness,
+              },
+            ].map(({ label, data }) => (
+              <div
+                key={label}
+                className="glass-card space-y-2 rounded-2xl p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                    {label}
+                  </span>
+                  <span className={`text-sm font-bold ${scoreColor(data.score)}`}>
+                    {data.score}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#EAE5D9] dark:bg-[#16233E]">
+                  <div
+                    className={`h-full rounded-full transition-all ${barColor(data.score)}`}
+                    style={{
+                      width: `${Math.max(4, Math.min(100, data.score))}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {data.note}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Strengths */}
+          {feedback.strengths.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 dark:border-emerald-500/30 dark:bg-emerald-950/25">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-emerald-900 dark:text-emerald-200">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                What You Did Well
+              </h3>
+              <ul className="space-y-2">
+                {feedback.strengths.map((item, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-sm text-emerald-950 dark:text-emerald-100"
+                  >
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Natural Upgrades */}
+          {feedback.naturalUpgrades.length > 0 && (
+            <div className="glass-card space-y-3 rounded-2xl p-5">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                <MessageSquareQuote className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+                Sound More Native (Upgrades from Your Call)
+              </h3>
+              <div className="space-y-3">
+                {feedback.naturalUpgrades.map((upgrade, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] p-4 dark:border-[#1A2640] dark:bg-[#080F1E]"
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <div className="flex-1 rounded-lg border border-[#E6E0D3] bg-white px-3 py-2 text-xs text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
+                        <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                          You said
+                        </span>
+                        &ldquo;{upgrade.youSaid}&rdquo;
+                      </div>
+                      <ArrowRight className="hidden h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82] sm:block" />
+                      <div className="flex-1 rounded-lg border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#0B1324] dark:border-[#C9A962]/35 dark:bg-[#101B33] dark:text-[#F4F2EC]">
+                        <span className="block text-[10px] font-bold uppercase tracking-wide text-[#8C6B23] dark:text-[#D8BE82]">
+                          Try saying
+                        </span>
+                        &ldquo;{upgrade.nativeAlternative}&rdquo;
+                      </div>
+                    </div>
+                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      {upgrade.why}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Pronunciation & Habit Tips */}
+          {feedback.pronunciationAndHabitTips.length > 0 && (
+            <div className="glass-card space-y-3 rounded-2xl p-5">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                <Volume2 className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+                Accent Clarity & Speaking Habit Tips
+              </h3>
+              <ul className="space-y-2">
+                {feedback.pronunciationAndHabitTips.map((tip, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300"
+                  >
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#C29F52] dark:bg-[#C9A962]" />
+                    <span>{tip}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Next Retry Challenge */}
+          <div className="space-y-2 rounded-2xl border border-[#DEC994] bg-[#FBF6E8]/80 p-5 dark:border-[#C9A962]/30 dark:bg-[#101B33]">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-[#8C6B23] dark:text-[#D8BE82]">
+              <Target className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+              Next Challenge to Try
+            </h3>
+            <p className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+              &ldquo;{feedback.retryChallenge.question}&rdquo;
+            </p>
+            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              Tip: {feedback.retryChallenge.tip}
+            </p>
+          </div>
+        </>
+      )}
+
+      {/* Collapsible Transcript */}
+      {transcript.length > 0 && (
+        <div className="glass-card rounded-2xl">
+          <button
+            type="button"
+            onClick={() => setShowTranscript((prev) => !prev)}
+            className="flex w-full items-center justify-between px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#0B1324] dark:text-[#F4F2EC]"
+          >
+            <span>Call Transcript ({transcript.length} lines)</span>
+            {showTranscript ? (
+              <ChevronUp className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </button>
+          {showTranscript && (
+            <div className="space-y-2.5 border-t border-[#E6E0D3] px-5 py-4 dark:border-[#1A2640]">
+              {transcript.map((entry) => (
+                <div key={entry.id} className="text-sm">
+                  <span
+                    className={`mr-2 text-xs font-bold uppercase ${
+                      entry.source === "user"
+                        ? "text-[#0B162C] dark:text-[#D8BE82]"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {entry.source === "user" ? "You" : accent.shortLabel}:
+                  </span>
+                  <span className="text-slate-700 dark:text-slate-300">
+                    {entry.text}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Optional Support Bar */}
+      {onOpenSupport && (
+        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] !bg-[#FBF6E8]/85 p-4 dark:!border-[#C9A962]/30 dark:!bg-[#101B33] sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs font-medium text-[#0B1324] dark:text-[#F4F2EC] sm:text-sm">
+            Enjoying Talk2Me? Meet the creator, explore more projects, or get
+            in touch.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenSupport}
+            className="gold-shimmer inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0B162C] px-4 py-2 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+          >
+            <Heart className="h-3.5 w-3.5" />
+            Support the Creator
+          </button>
+        </div>
+      )}
+
+      {/* Actions */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+        <button
+          type="button"
+          onClick={onBackToSetup}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2DCD0] bg-white px-5 py-3 text-sm font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:bg-[#121D35]"
+        >
+          Pick Another Topic
+        </button>
+        {feedback && (
+          <button
+            type="button"
+            disabled={shareState === "saving"}
+            onClick={() => void handleShareCard()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-5 py-3 text-sm font-bold text-[#7A5B1A] transition hover:bg-[#F5EBD0] disabled:opacity-60 dark:border-[#C9A962]/45 dark:bg-[#101B33] dark:text-[#E2CB92] dark:hover:bg-[#162544]"
+          >
+            {shareState === "saving" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : shareState === "done" ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              <Share2 className="h-4 w-4" />
+            )}
+            {shareState === "done" ? "Card Ready!" : "Save / Share Card"}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onPracticeAgain}
+          className="gold-shimmer inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 py-3 text-sm font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] active:scale-[0.98] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+        >
+          <RotateCcw className="h-4 w-4" />
+          Practice Again
+        </button>
+      </div>
+    </div>
+  );
+}

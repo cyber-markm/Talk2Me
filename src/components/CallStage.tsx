@@ -1,0 +1,329 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  Captions,
+  CaptionsOff,
+  HelpCircle,
+  Loader2,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Rewind,
+  Sparkles,
+} from "lucide-react";
+import { getAccentById } from "@/lib/accents";
+import { getScenarioByConfig } from "@/lib/scenarios";
+import { useWakeLock } from "@/hooks/useWakeLock";
+import type { CallStatus } from "@/hooks/useLiveVoiceSession";
+import type { SessionConfig, TranscriptEntry } from "@/lib/types";
+
+interface CallStageProps {
+  config: SessionConfig;
+  status: CallStatus;
+  isMuted: boolean;
+  isModelSpeaking: boolean;
+  userVolume: number;
+  transcript: TranscriptEntry[];
+  elapsedSeconds: number;
+  resolvedVoice: string | null;
+  onToggleMute: () => void;
+  onSendQuickPrompt: (prompt: string) => void;
+  onEndCall: () => void;
+}
+
+function formatDuration(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export function CallStage({
+  config,
+  status,
+  isMuted,
+  isModelSpeaking,
+  userVolume,
+  transcript,
+  elapsedSeconds,
+  resolvedVoice,
+  onToggleMute,
+  onSendQuickPrompt,
+  onEndCall,
+}: CallStageProps) {
+  const [showCaptions, setShowCaptions] = useState(true);
+  const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+
+  const accent = getAccentById(config.accentId);
+  const scenario = getScenarioByConfig(config);
+
+  useWakeLock(
+    status === "connected" ||
+      status === "connecting" ||
+      status === "reconnecting"
+  );
+
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [transcript]);
+
+  const isConnecting = status === "connecting" || status === "reconnecting";
+  const isUserSpeaking = !isMuted && !isModelSpeaking && userVolume > 0.14;
+  const isInterview = config.mode === "interview";
+
+  const orbScale = isModelSpeaking
+    ? 1.06
+    : isUserSpeaking
+      ? 1 + Math.min(0.22, userVolume * 0.28)
+      : 1;
+
+  const statusText =
+    status === "connecting"
+      ? "Connecting to your voice partner..."
+      : status === "reconnecting"
+        ? "Reconnecting..."
+        : status === "ending"
+          ? "Wrapping up & preparing scorecard..."
+          : isModelSpeaking
+            ? `${accent.shortLabel} partner is speaking`
+            : isMuted
+              ? "Microphone muted"
+              : isUserSpeaking
+                ? "Hearing you clearly"
+                : "Your turn — go ahead and speak";
+
+  return (
+    <div className="mx-auto flex min-h-[calc(100vh-5.5rem)] w-full max-w-3xl flex-col justify-between gap-4 pb-6">
+      {/* Top call bar */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md bg-[#0B162C] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/30">
+              {isInterview ? "Interview" : "Conversation"}
+            </span>
+            <span className="rounded-md bg-[#F2EFE7] px-2 py-0.5 text-[10px] font-semibold text-[#0B1324] dark:bg-[#121D35] dark:text-slate-300">
+              {accent.regionBadge} · {accent.shortLabel}
+            </span>
+          </div>
+          <p className="mt-1 truncate text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+            {scenario.title}
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E0D3] bg-[#F9F7F2] px-3 py-1 font-mono text-xs font-bold text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC]">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              status === "connected"
+                ? "animate-pulse bg-emerald-500"
+                : "bg-[#C9A962]"
+            }`}
+          />
+          {formatDuration(elapsedSeconds)}
+        </span>
+      </div>
+
+      {/* Main voice studio card */}
+      <div className="glass-card flex flex-1 flex-col items-center justify-center gap-5 rounded-3xl px-4 py-8 sm:px-8">
+        <div className="relative flex h-44 w-44 items-center justify-center rounded-full ring-8 ring-[#C9A962]/10 dark:ring-[#C9A962]/12 sm:h-48 sm:w-48">
+          {(isModelSpeaking || isUserSpeaking) && (
+            <div
+              className={`animate-ring-expand absolute inset-2 rounded-full border-4 ${
+                isModelSpeaking
+                  ? "border-[#C9A962]/70"
+                  : "border-emerald-500/55"
+              }`}
+            />
+          )}
+
+          <div
+            style={{ transform: `scale(${orbScale})` }}
+            className={`relative flex h-28 w-28 items-center justify-center rounded-full shadow-md transition-transform duration-150 sm:h-32 sm:w-32 ${
+              isConnecting
+                ? "bg-[#F2EFE7] text-slate-600 dark:bg-[#121D35] dark:text-slate-300"
+                : isMuted
+                  ? "border-2 border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-200"
+                  : isModelSpeaking
+                    ? "animate-gentle-pulse bg-[#0B162C] text-[#D8BE82] ring-2 ring-[#C9A962] dark:bg-[#D8BE82] dark:text-[#060B17] dark:ring-[#E5D09B]"
+                    : isUserSpeaking
+                      ? "bg-emerald-600 text-white"
+                      : "border-2 border-[#C29F52]/50 bg-[#FBF6E8] text-[#8C6B23] dark:border-[#C9A962]/40 dark:bg-[#121D35] dark:text-[#D8BE82]"
+            }`}
+          >
+            {isConnecting || status === "ending" ? (
+              <Loader2 className="h-9 w-9 animate-spin" />
+            ) : isMuted ? (
+              <MicOff className="h-9 w-9" />
+            ) : (
+              <Mic className="h-9 w-9" />
+            )}
+          </div>
+        </div>
+
+        {/* Subtle animated champagne equalizer bars when live */}
+        {(isModelSpeaking || isUserSpeaking) && (
+          <div className="flex h-5 items-center gap-1" aria-hidden="true">
+            {[0, 120, 240, 140, 40].map((delay, i) => (
+              <span
+                key={i}
+                style={{ animationDelay: `${delay}ms` }}
+                className={`voice-bar h-full w-1 rounded-full ${
+                  isModelSpeaking
+                    ? "bg-[#C29F52] dark:bg-[#D8BE82]"
+                    : "bg-emerald-600 dark:bg-emerald-400"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-1 text-center">
+          <p className="text-lg font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+            {statusText}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Speak naturally anytime — you can pause or interrupt like a real
+            call.
+          </p>
+        </div>
+
+        {/* Live Captions */}
+        {showCaptions && (
+          <div className="w-full max-w-2xl rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-3.5 dark:border-[#1A2640] dark:bg-[#080F1E] sm:p-4">
+            <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span>Live Captions</span>
+              <span className="font-medium normal-case text-slate-400 dark:text-slate-500">
+                Tap Captions below to hide text
+              </span>
+            </div>
+            <div className="max-h-52 space-y-2.5 overflow-y-auto pr-1 sm:max-h-60">
+              {transcript.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {isConnecting
+                    ? "Getting your partner on the line..."
+                    : "Captions will appear here as you talk."}
+                </p>
+              ) : (
+                transcript.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className={`flex flex-col ${
+                      entry.source === "user" ? "items-end" : "items-start"
+                    }`}
+                  >
+                    <span className="mb-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      {entry.source === "user" ? "You" : accent.shortLabel}
+                    </span>
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+                        entry.source === "user"
+                          ? "bg-[#0B162C] text-[#F6F3EC] dark:border dark:border-[#C9A962]/45 dark:bg-[#14223E] dark:text-[#F4F2EC]"
+                          : "border border-[#E6E0D3] bg-white text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#0E172B] dark:text-[#F4F2EC]"
+                      } ${entry.isFinal ? "" : "opacity-85"}`}
+                    >
+                      {entry.text}
+                    </div>
+                  </div>
+                ))
+              )}
+              <div ref={transcriptEndRef} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Helper Chips + Control Dock */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            disabled={status !== "connected"}
+            onClick={() =>
+              onSendQuickPrompt(
+                "Sorry, could you please repeat what you just said a little more slowly?"
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2DCD0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] disabled:opacity-40 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+          >
+            <Rewind className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+            Repeat slower
+          </button>
+          <button
+            type="button"
+            disabled={status !== "connected"}
+            onClick={() =>
+              onSendQuickPrompt(
+                "Give me a quick 1-sentence hint or sample way to answer that, then let me try."
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2DCD0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] disabled:opacity-40 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+          >
+            <HelpCircle className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+            Give me a hint
+          </button>
+          <button
+            type="button"
+            disabled={status !== "connected"}
+            onClick={() =>
+              onSendQuickPrompt(
+                "Please rephrase that in simpler everyday English."
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E2DCD0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] disabled:opacity-40 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+            Simpler words
+          </button>
+        </div>
+
+        <div className="glass-bar safe-pb flex items-center justify-center gap-3 rounded-2xl border border-[#E2DCD0] p-3 dark:border-[#1E2B45] sm:gap-4">
+          <button
+            type="button"
+            onClick={onToggleMute}
+            disabled={isConnecting || status === "ending"}
+            className={`flex h-14 w-16 flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition ${
+              isMuted
+                ? "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-200"
+                : "border-[#E6E0D3] bg-[#F9F7F2] text-[#0B1324] hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:bg-[#121D35]"
+            }`}
+            aria-label={isMuted ? "Unmute microphone" : "Mute microphone"}
+          >
+            {isMuted ? (
+              <MicOff className="h-5 w-5" />
+            ) : (
+              <Mic className="h-5 w-5" />
+            )}
+            <span className="mt-0.5">{isMuted ? "Muted" : "Mute"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowCaptions((prev) => !prev)}
+            className={`flex h-14 w-16 flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition ${
+              showCaptions
+                ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962]/60 dark:bg-[#14223E] dark:text-[#E2CB92]"
+                : "border-[#E6E0D3] bg-[#F9F7F2] text-slate-600 hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:bg-[#121D35]"
+            }`}
+            aria-label={showCaptions ? "Hide captions" : "Show captions"}
+          >
+            {showCaptions ? (
+              <Captions className="h-5 w-5" />
+            ) : (
+              <CaptionsOff className="h-5 w-5" />
+            )}
+            <span className="mt-0.5">Captions</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onEndCall}
+            disabled={status === "ending"}
+            className="inline-flex h-14 flex-1 max-w-xs items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white shadow-xs transition hover:bg-rose-700 active:scale-[0.98] disabled:opacity-60"
+          >
+            <PhoneOff className="h-4 w-4" />
+            End & See Feedback
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

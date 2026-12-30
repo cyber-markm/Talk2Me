@@ -1,0 +1,848 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  AudioLines,
+  Bookmark,
+  Heart,
+  History,
+  Info,
+  Moon,
+  Sun,
+  X,
+} from "lucide-react";
+import { CallStage } from "@/components/CallStage";
+import { ConsentModal } from "@/components/ConsentModal";
+import { FeedbackCard } from "@/components/FeedbackCard";
+import { HistoryList } from "@/components/HistoryList";
+import { OfflineInterviewStage } from "@/components/OfflineInterviewStage";
+import { PhrasebookDrawer } from "@/components/PhrasebookDrawer";
+import { SetupPanel } from "@/components/SetupPanel";
+import { SoundDrillsStage } from "@/components/SoundDrillsStage";
+import { SupportModal } from "@/components/SupportModal";
+import { TeleprompterStage } from "@/components/TeleprompterStage";
+import { useLiveVoiceSession } from "@/hooks/useLiveVoiceSession";
+import {
+  EMPTY_STREAK,
+  addItemsToPhrasebook,
+  loadPhrasebook,
+  loadStreak,
+  recordPracticeToday,
+  savePhrasebook,
+} from "@/lib/local-progress";
+import {
+  SAMPLE_CONFIG,
+  SAMPLE_FEEDBACK_REPORT,
+  SAMPLE_TRANSCRIPT,
+} from "@/lib/sample-feedback";
+import { resolveNativeLanguage } from "@/lib/languages";
+import { CONVERSATION_SCENARIOS, getScenarioByConfig } from "@/lib/scenarios";
+import type {
+  AppView,
+  FeedbackReport,
+  NativeLanguageId,
+  PhrasebookItem,
+  SavedSession,
+  SessionConfig,
+  StreakData,
+  TeleprompterFeedback,
+  TranscriptEntry,
+} from "@/lib/types";
+
+const STORAGE_KEY = "talk2me_sessions_v1";
+const THEME_STORAGE_KEY = "talk2me_theme_v1";
+const CONSENT_STORAGE_KEY = "talk2me_consent_v1";
+
+const DEFAULT_CONFIG: SessionConfig = {
+  mode: "conversation",
+  accentId: "us",
+  pace: "natural",
+  scenarioId: "small-talk",
+  nativeLanguage: "bisaya",
+  cebuanoCoaching: true,
+  interviewerStyle: "professional",
+};
+
+export default function HomePage() {
+  const [view, setView] = useState<AppView>("setup");
+  const [config, setConfig] = useState<SessionConfig>(DEFAULT_CONFIG);
+  const [apiConfigured, setApiConfigured] = useState<boolean | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [sessions, setSessions] = useState<SavedSession[]>([]);
+  const [streak, setStreak] = useState<StreakData>(EMPTY_STREAK);
+  const [phrasebook, setPhrasebook] = useState<PhrasebookItem[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showPhrasebook, setShowPhrasebook] = useState(false);
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [showLimits, setShowLimits] = useState(false);
+  const [liveCallsRemaining, setLiveCallsRemaining] = useState<number | null>(
+    null
+  );
+  const [liveCallsLimit, setLiveCallsLimit] = useState<number>(5);
+  const [hasConsented, setHasConsented] = useState(false);
+  const [showConsentModal, setShowConsentModal] = useState(false);
+  const [pendingAction, setPendingAction] = useState<
+    null | "call" | "teleprompter" | "offline-interview" | "sound-drills"
+  >(null);
+
+  // Feedback screen state
+  const [activeTranscript, setActiveTranscript] = useState<TranscriptEntry[]>(
+    []
+  );
+  const [activeDuration, setActiveDuration] = useState(0);
+  const [activeFeedback, setActiveFeedback] = useState<FeedbackReport | null>(
+    null
+  );
+  const [activeTeleprompterMeta, setActiveTeleprompterMeta] =
+    useState<SavedSession["teleprompterMeta"]>(undefined);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackIsSample, setFeedbackIsSample] = useState(false);
+  const [feedbackConfig, setFeedbackConfig] =
+    useState<SessionConfig>(DEFAULT_CONFIG);
+
+  const live = useLiveVoiceSession();
+
+  const refreshLimits = useCallback(() => {
+    fetch("/api/limits")
+      .then((res) => res.json())
+      .then(
+        (data: { liveCallsRemaining?: number; liveCallsLimit?: number }) => {
+          if (typeof data.liveCallsRemaining === "number") {
+            setLiveCallsRemaining(data.liveCallsRemaining);
+          }
+          if (typeof data.liveCallsLimit === "number") {
+            setLiveCallsLimit(data.liveCallsLimit);
+          }
+        }
+      )
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    setTheme(
+      document.documentElement.classList.contains("dark") ? "dark" : "light"
+    );
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      refreshLimits();
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    fetch("/api/health")
+      .then((res) => res.json())
+      .then((data: { configured?: boolean }) =>
+        setApiConfigured(Boolean(data.configured))
+      )
+      .catch(() => setApiConfigured(null));
+
+    refreshLimits();
+
+    try {
+      setStreak(loadStreak());
+      setPhrasebook(loadPhrasebook());
+      setHasConsented(
+        localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted_v1"
+      );
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedSession[];
+        if (Array.isArray(parsed)) setSessions(parsed);
+      }
+    } catch {
+      // ignore invalid storage
+    }
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      if (next === "dark") {
+        document.documentElement.classList.add("dark");
+      } else {
+        document.documentElement.classList.remove("dark");
+      }
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const persistSessions = useCallback((next: SavedSession[]) => {
+    setSessions(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next.slice(0, 30)));
+    } catch {
+      // ignore quota issues
+    }
+  }, []);
+
+  const launchCall = useCallback(async () => {
+    setFeedbackIsSample(false);
+    setFeedbackError(null);
+    setActiveFeedback(null);
+    setActiveTeleprompterMeta(undefined);
+    setView("call");
+    await live.startSession(config);
+    refreshLimits();
+  }, [config, live, refreshLimits]);
+
+  const handleStartCall = useCallback(() => {
+    if (!hasConsented) {
+      setPendingAction("call");
+      setShowConsentModal(true);
+      return;
+    }
+    void launchCall();
+  }, [hasConsented, launchCall]);
+
+  const handleStartDailyChallenge = useCallback(() => {
+    const dayIndex = Math.floor(Date.now() / 86_400_000);
+    const dailyScenario =
+      CONVERSATION_SCENARIOS[dayIndex % CONVERSATION_SCENARIOS.length];
+    const dailyConfig: SessionConfig = {
+      ...config,
+      mode: "conversation",
+      scenarioId: dailyScenario.id,
+      customScenario: "",
+    };
+    setConfig(dailyConfig);
+
+    if (!hasConsented) {
+      setPendingAction("call");
+      setShowConsentModal(true);
+      return;
+    }
+
+    setFeedbackIsSample(false);
+    setFeedbackError(null);
+    setActiveFeedback(null);
+    setActiveTeleprompterMeta(undefined);
+    setView("call");
+    void live.startSession(dailyConfig);
+  }, [config, hasConsented, live]);
+
+  const handleOpenTeleprompter = useCallback(() => {
+    if (!hasConsented) {
+      setPendingAction("teleprompter");
+      setShowConsentModal(true);
+      return;
+    }
+    setView("teleprompter");
+  }, [hasConsented]);
+
+  const handleOpenOfflineInterview = useCallback(() => {
+    if (!hasConsented) {
+      setPendingAction("offline-interview");
+      setShowConsentModal(true);
+      return;
+    }
+    setView("offline-interview");
+  }, [hasConsented]);
+
+  const handleOpenSoundDrills = useCallback(() => {
+    if (!hasConsented) {
+      setPendingAction("sound-drills");
+      setShowConsentModal(true);
+      return;
+    }
+    setView("sound-drills");
+  }, [hasConsented]);
+
+  const handleAcceptConsent = useCallback(() => {
+    setHasConsented(true);
+    try {
+      localStorage.setItem(CONSENT_STORAGE_KEY, "accepted_v1");
+    } catch {
+      // ignore storage errors
+    }
+    const action = pendingAction;
+    setPendingAction(null);
+    setShowConsentModal(false);
+    if (action === "call") {
+      void launchCall();
+    } else if (action === "teleprompter") {
+      setView("teleprompter");
+    } else if (action === "offline-interview") {
+      setView("offline-interview");
+    } else if (action === "sound-drills") {
+      setView("sound-drills");
+    }
+  }, [launchCall, pendingAction]);
+
+  const handlePracticeComplete = useCallback(() => {
+    setStreak(recordPracticeToday());
+  }, []);
+
+  // If the live session failed before staying active, return cleanly to setup with error shown
+  useEffect(() => {
+    if (view === "call" && live.status === "error") {
+      setView("setup");
+    }
+  }, [view, live.status]);
+
+  const handleEndCall = useCallback(async () => {
+    const result = await live.endSession();
+    setActiveTranscript(result.transcript);
+    setActiveDuration(result.durationSeconds);
+    setFeedbackConfig(config);
+    setFeedbackIsSample(false);
+    setFeedbackError(null);
+    setActiveFeedback(null);
+    setActiveTeleprompterMeta(undefined);
+    setFeedbackLoading(true);
+    setView("feedback");
+
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          config,
+          transcript: result.transcript,
+          durationSeconds: result.durationSeconds,
+        }),
+      });
+      const data = (await res.json()) as {
+        feedback?: FeedbackReport;
+        error?: string;
+      };
+      if (!res.ok || !data.feedback) {
+        throw new Error(data.error || "Could not generate feedback scorecard.");
+      }
+
+      setActiveFeedback(data.feedback);
+      setStreak(recordPracticeToday());
+
+      // Auto-save upgrades into My Phrasebook (offline-ready)
+      if (data.feedback.naturalUpgrades?.length) {
+        const scenarioTitle = config.customScenario?.trim()
+          ? "Custom Topic"
+          : getScenarioByConfig(config).title;
+        const updatedBook = addItemsToPhrasebook(
+          data.feedback.naturalUpgrades.map((u) => ({
+            kind: "upgrade",
+            original: u.youSaid,
+            phrase: u.nativeAlternative,
+            note: u.why,
+            sourceTitle: scenarioTitle,
+          }))
+        );
+        setPhrasebook(updatedBook);
+      }
+
+      const newSession: SavedSession = {
+        id: `${Date.now()}`,
+        createdAt: Date.now(),
+        durationSeconds: result.durationSeconds,
+        config,
+        transcript: result.transcript,
+        feedback: data.feedback,
+      };
+      persistSessions([newSession, ...sessions]);
+    } catch (err) {
+      setFeedbackError(
+        err instanceof Error
+          ? err.message
+          : "Could not score this session right now."
+      );
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }, [config, live, persistSessions, sessions]);
+
+  const handleSaveTeleprompterTake = useCallback(
+    (take: {
+      roleTitle: string;
+      targetWpm: number;
+      durationSeconds: number;
+      scriptText: string;
+      feedback: TeleprompterFeedback;
+    }) => {
+      const newSession: SavedSession = {
+        id: `tp-${Date.now()}`,
+        createdAt: Date.now(),
+        durationSeconds: take.durationSeconds,
+        config: {
+          ...config,
+          mode: "teleprompter",
+        },
+        transcript: [],
+        teleprompterMeta: {
+          roleTitle: take.roleTitle,
+          targetWpm: take.targetWpm,
+          scriptExcerpt: take.scriptText.slice(0, 160),
+          feedback: take.feedback,
+        },
+      };
+      // Auto-save words to practice into My Phrasebook
+      if (take.feedback.wordSpotlights?.length) {
+        const updatedBook = addItemsToPhrasebook(
+          take.feedback.wordSpotlights.map((spot) => ({
+            kind: "word",
+            phrase: spot.wordOrPhrase,
+            note: spot.tip,
+            sourceTitle: "Teleprompter",
+          }))
+        );
+        setPhrasebook(updatedBook);
+      }
+
+      setSessions((prev) => {
+        const next = [newSession, ...prev].slice(0, 30);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [config]
+  );
+
+  const handlePreviewSample = useCallback(() => {
+    setFeedbackConfig(SAMPLE_CONFIG);
+    setActiveTranscript(SAMPLE_TRANSCRIPT);
+    setActiveDuration(195);
+    setActiveFeedback(SAMPLE_FEEDBACK_REPORT);
+    setActiveTeleprompterMeta(undefined);
+    setFeedbackError(null);
+    setFeedbackLoading(false);
+    setFeedbackIsSample(true);
+    setView("feedback");
+  }, []);
+
+  const handleSelectHistory = useCallback((session: SavedSession) => {
+    setFeedbackConfig(session.config);
+    setActiveTranscript(session.transcript);
+    setActiveDuration(session.durationSeconds);
+    setActiveFeedback(session.feedback ?? null);
+    setActiveTeleprompterMeta(session.teleprompterMeta);
+    setFeedbackError(null);
+    setFeedbackLoading(false);
+    setFeedbackIsSample(false);
+    setShowHistory(false);
+    setView("feedback");
+  }, []);
+
+  return (
+    <div className="relative min-h-screen text-[#0B1324] transition-colors duration-200 dark:text-[#F4F2EC]">
+      {/* Subtle midnight navy + champagne ambient glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      >
+        <div className="absolute -left-24 -top-32 h-[24rem] w-[30rem] rounded-full bg-[#0B162C]/5 blur-3xl dark:bg-[#162B54]/30" />
+        <div className="absolute right-0 -top-28 h-[24rem] w-[32rem] rounded-full bg-[#C9A962]/8 blur-3xl dark:bg-[#C9A962]/7" />
+      </div>
+
+      {/* Always-mounted hidden audio element for WebRTC playback */}
+      <audio ref={live.audioElementRef} autoPlay playsInline className="hidden" />
+
+      {/* Frosted glass sticky header */}
+      <header className="glass-bar safe-pt sticky top-0 z-30 border-b border-[#E6E0D3] transition-colors dark:border-[#1A2640]">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => {
+              if (view !== "call") {
+                live.resetError();
+                setView("setup");
+              }
+            }}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0B162C] text-[#D8BE82] shadow-xs dark:bg-[#121F3B] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/40">
+              <AudioLines className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-base font-extrabold leading-none tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+                Talk2Me
+              </div>
+              <div className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                English Speaking Practice
+              </div>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPhrasebook(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
+            >
+              <Bookmark className="h-3.5 w-3.5 text-[#0B162C]/75 dark:text-slate-300" />
+              <span className="hidden sm:inline">Phrasebook</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowHistory(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
+            >
+              <History className="h-3.5 w-3.5 text-[#0B162C]/75 dark:text-slate-300" />
+              <span className="hidden sm:inline">History</span>
+              {sessions.length > 0 && (
+                <span className="rounded-full bg-[#F2EFE7] px-1.5 py-0.5 text-[10px] font-bold text-[#0B162C] dark:bg-[#16233E] dark:text-[#D8BE82]">
+                  {sessions.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSupportModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-bold text-[#7A5B1A] transition hover:bg-[#F5EBD0] dark:border-[#C9A962]/35 dark:bg-[#C9A962]/10 dark:text-[#E2CB92] dark:hover:bg-[#C9A962]/18"
+              title="Support the Creator — visit Mark's portfolio"
+            >
+              <Heart className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+              <span className="hidden sm:inline">Support</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLimits(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
+            >
+              <Info className="h-3.5 w-3.5 text-[#0B162C]/75 dark:text-slate-300" />
+              <span className="hidden sm:inline">Tips</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2DCD0] bg-white text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#D8BE82] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
+              aria-label="Toggle light and dark mode"
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              {theme === "dark" ? (
+                <Sun className="h-4 w-4 text-[#D8BE82]" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#0B162C]" />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main key={view} className="animate-fade-up mx-auto max-w-5xl px-4 pt-6 sm:px-6 sm:pt-8">
+        {view === "setup" && (
+          <SetupPanel
+            config={config}
+            streak={streak}
+            onChange={(next) => {
+              live.resetError();
+              setConfig(next);
+            }}
+            onStartCall={handleStartCall}
+            onStartDailyChallenge={handleStartDailyChallenge}
+            onOpenTeleprompter={handleOpenTeleprompter}
+            onOpenOfflineInterview={handleOpenOfflineInterview}
+            onOpenSoundDrills={handleOpenSoundDrills}
+            onPreviewSample={handlePreviewSample}
+            apiConfigured={apiConfigured}
+            isOnline={isOnline}
+            liveCallsRemaining={liveCallsRemaining}
+            liveCallsLimit={liveCallsLimit}
+            onOpenSupport={() => setShowSupportModal(true)}
+            errorMessage={live.errorMessage}
+          />
+        )}
+
+        {view === "offline-interview" && (
+          <OfflineInterviewStage
+            initialTrackId={
+              config.mode === "interview" ? config.scenarioId : "bpo-csr"
+            }
+            onBack={() => setView("setup")}
+            onPracticeComplete={handlePracticeComplete}
+          />
+        )}
+
+        {view === "sound-drills" && (
+          <SoundDrillsStage
+            accentId={config.accentId}
+            nativeLanguage={resolveNativeLanguage(config)}
+            apiConfigured={apiConfigured}
+            isOnline={isOnline}
+            onChangeNativeLanguage={(lang: NativeLanguageId) =>
+              setConfig((prev) => ({
+                ...prev,
+                nativeLanguage: lang,
+                cebuanoCoaching: true,
+              }))
+            }
+            onBack={() => setView("setup")}
+            onPracticeComplete={handlePracticeComplete}
+            onSaveToPhrasebook={(phrase, note, sourceTitle) => {
+              const next = addItemsToPhrasebook([
+                {
+                  kind: "word",
+                  phrase,
+                  note,
+                  sourceTitle,
+                },
+              ]);
+              setPhrasebook(next);
+            }}
+          />
+        )}
+
+        {view === "teleprompter" && (
+          <TeleprompterStage
+            nativeLanguage={resolveNativeLanguage(config)}
+            onChangeNativeLanguage={(lang: NativeLanguageId) =>
+              setConfig((prev) => ({
+                ...prev,
+                nativeLanguage: lang,
+                cebuanoCoaching: true,
+              }))
+            }
+            apiConfigured={apiConfigured}
+            isOnline={isOnline}
+            streakDays={streak.currentStreak}
+            onBack={() => setView("setup")}
+            onPracticeComplete={handlePracticeComplete}
+            onSaveTake={handleSaveTeleprompterTake}
+          />
+        )}
+
+        {view === "call" && (
+          <CallStage
+            config={config}
+            status={live.status}
+            isMuted={live.isMuted}
+            isModelSpeaking={live.isModelSpeaking}
+            userVolume={live.userVolume}
+            transcript={live.transcript}
+            elapsedSeconds={live.elapsedSeconds}
+            resolvedVoice={live.resolvedVoice}
+            onToggleMute={live.toggleMute}
+            onSendQuickPrompt={live.sendQuickPrompt}
+            onEndCall={handleEndCall}
+          />
+        )}
+
+        {view === "feedback" && (
+          <FeedbackCard
+            config={feedbackConfig}
+            durationSeconds={activeDuration}
+            transcript={activeTranscript}
+            feedback={activeFeedback}
+            teleprompterMeta={activeTeleprompterMeta}
+            loading={feedbackLoading}
+            error={feedbackError}
+            isSample={feedbackIsSample}
+            streakDays={streak.currentStreak}
+            onOpenSupport={() => setShowSupportModal(true)}
+            onPracticeAgain={() => {
+              if (activeTeleprompterMeta) {
+                setView("teleprompter");
+                return;
+              }
+              setConfig(feedbackConfig);
+              setView("setup");
+              setTimeout(() => {
+                live.startSession(feedbackConfig);
+                setView("call");
+              }, 0);
+            }}
+            onBackToSetup={() => {
+              live.resetError();
+              setView("setup");
+            }}
+          />
+        )}
+      </main>
+
+      {/* Subtle Legal Disclaimer Footer */}
+      {view !== "call" && (
+        <footer className="mx-auto max-w-5xl border-t border-[#E6E0D3] px-4 py-6 text-center text-xs text-slate-500 dark:border-[#1A2640] dark:text-slate-400 sm:px-6">
+          <p>
+            AI speaking practice only — not real HR, medical, financial, or
+            legal advice. Never share real passwords or sensitive personal info.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-semibold">
+            <button
+              type="button"
+              onClick={() => setShowSupportModal(true)}
+              className="inline-flex items-center gap-1 text-[#0B1324] hover:text-[#8C6B23] hover:underline dark:text-[#D8BE82]"
+            >
+              <Heart className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+              Support the Creator
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setView("setup");
+                setTimeout(() => {
+                  document
+                    .getElementById("feedback-section")
+                    ?.scrollIntoView({ behavior: "smooth" });
+                }, 60);
+              }}
+              className="hover:text-[#8C6B23] hover:underline dark:hover:text-[#D8BE82]"
+            >
+              Send Feedback
+            </button>
+            <Link
+              href="/terms"
+              className="hover:text-[#8C6B23] hover:underline dark:hover:text-[#D8BE82]"
+            >
+              Terms of Use
+            </Link>
+            <Link
+              href="/privacy"
+              className="hover:text-[#8C6B23] hover:underline dark:hover:text-[#D8BE82]"
+            >
+              Privacy Policy
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingAction(null);
+                setShowConsentModal(true);
+              }}
+              className="hover:text-[#8C6B23] hover:underline dark:hover:text-[#D8BE82]"
+            >
+              AI Safety Notice
+            </button>
+          </div>
+        </footer>
+      )}
+
+      {/* Buy Me a Coffee Support Modal */}
+      {showSupportModal && (
+        <SupportModal onClose={() => setShowSupportModal(false)} />
+      )}
+
+      {/* One-Time Consent & Safety Modal */}
+      {showConsentModal && (
+        <ConsentModal
+          onAccept={handleAcceptConsent}
+          onCancel={() => {
+            setPendingAction(null);
+            setShowConsentModal(false);
+          }}
+        />
+      )}
+
+      {/* My Phrasebook Drawer */}
+      {showPhrasebook && (
+        <PhrasebookDrawer
+          items={phrasebook}
+          onToggleMastered={(id) => {
+            setPhrasebook((prev) => {
+              const next = prev.map((item) =>
+                item.id === id ? { ...item, mastered: !item.mastered } : item
+              );
+              savePhrasebook(next);
+              return next;
+            });
+          }}
+          onDelete={(id) => {
+            setPhrasebook((prev) => {
+              const next = prev.filter((item) => item.id !== id);
+              savePhrasebook(next);
+              return next;
+            });
+          }}
+          onAddManual={(phrase, note) => {
+            const next = addItemsToPhrasebook([
+              {
+                kind: "word",
+                phrase,
+                note,
+                sourceTitle: "Added by you",
+              },
+            ]);
+            setPhrasebook(next);
+          }}
+          onClose={() => setShowPhrasebook(false)}
+        />
+      )}
+
+      {/* Saved History Drawer */}
+      {showHistory && (
+        <HistoryList
+          sessions={sessions}
+          onSelect={handleSelectHistory}
+          onClearAll={() => persistSessions([])}
+          onClose={() => setShowHistory(false)}
+        />
+      )}
+
+      {/* Helpful Tips Modal */}
+      {showLimits && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050914]/55 p-4 backdrop-blur-sm dark:bg-black/75">
+          <div className="glass-card animate-modal-in w-full max-w-md space-y-4 rounded-3xl p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                  Quick Speaking Tips
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Get the most out of your practice sessions
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLimits(false)}
+                className="rounded-xl p-1.5 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              <div className="rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-3.5 dark:border-[#1A2640] dark:bg-[#080F1E]">
+                <p className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                  Speak out loud, don&apos;t worry about mistakes
+                </p>
+                <p className="mt-1 text-slate-600 dark:text-slate-400">
+                  We keep the conversation flowing naturally and share helpful
+                  feedback once you finish.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-3.5 dark:border-[#1A2640] dark:bg-[#080F1E]">
+                <p className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                  Use headphones in noisy places
+                </p>
+                <p className="mt-1 text-slate-600 dark:text-slate-400">
+                  Background fan or street noise can interrupt the mic while you
+                  are speaking.
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-3.5 dark:border-[#1A2640] dark:bg-[#080F1E]">
+                <p className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                  Internet connection needed
+                </p>
+                <p className="mt-1 text-slate-600 dark:text-slate-400">
+                  Live voice calls need Wi-Fi or mobile data. Teleprompter,
+                  Phrasebook, and Offline Interviews work without internet.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLimits(false)}
+              className="gold-shimmer w-full rounded-xl bg-[#0B162C] py-2.5 text-sm font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

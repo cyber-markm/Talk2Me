@@ -1,0 +1,754 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  Check,
+  CheckCircle2,
+  Loader2,
+  Mic,
+  Square,
+  Volume2,
+  WifiOff,
+} from "lucide-react";
+import { getAccentById } from "@/lib/accents";
+import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
+import type { AccentId, NativeLanguageId } from "@/lib/types";
+
+interface SoundDrillsStageProps {
+  accentId: AccentId;
+  nativeLanguage: NativeLanguageId;
+  apiConfigured: boolean | null;
+  isOnline: boolean;
+  onChangeNativeLanguage: (lang: NativeLanguageId) => void;
+  onBack: () => void;
+  onPracticeComplete: () => void;
+  onSaveToPhrasebook: (
+    phrase: string,
+    note: string,
+    sourceTitle: string
+  ) => void;
+}
+
+export function SoundDrillsStage({
+  accentId,
+  nativeLanguage,
+  apiConfigured,
+  isOnline,
+  onChangeNativeLanguage,
+  onBack,
+  onPracticeComplete,
+  onSaveToPhrasebook,
+}: SoundDrillsStageProps) {
+  const [deckIndex, setDeckIndex] = useState(0);
+  const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
+  const [completedDecks, setCompletedDecks] = useState<string[]>([]);
+  const [savedKeys, setSavedKeys] = useState<string[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
+  const [micLevel, setMicLevel] = useState(0);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [loadingItemKey, setLoadingItemKey] = useState<string | null>(null);
+  const [playingItemKey, setPlayingItemKey] = useState<string | null>(null);
+
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const recordedUrlRef = useRef<string | null>(null);
+  const playbackAudioRef = useRef<HTMLAudioElement | null>(null);
+  const blobCacheRef = useRef<Map<string, string>>(new Map());
+  const playbackSeqRef = useRef(0);
+
+  const accent = getAccentById(accentId);
+  const activeDeck = SOUND_DRILL_DECKS[deckIndex] ?? SOUND_DRILL_DECKS[0];
+  const tipText =
+    nativeLanguage === "tagalog" ? activeDeck.tagalogTip : activeDeck.bisayaTip;
+  const tipLabel = nativeLanguage === "tagalog" ? "Tagalog Tip" : "Bisaya Tip";
+  const usingNaturalVoice = isOnline && apiConfigured !== false;
+
+  const stopPlayback = () => {
+    playbackSeqRef.current += 1;
+    if (playbackAudioRef.current) {
+      playbackAudioRef.current.pause();
+      playbackAudioRef.current.currentTime = 0;
+      playbackAudioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    setLoadingItemKey(null);
+    setPlayingItemKey(null);
+  };
+
+  const clearAudioUrl = () => {
+    if (recordedUrlRef.current) {
+      URL.revokeObjectURL(recordedUrlRef.current);
+      recordedUrlRef.current = null;
+    }
+    setRecordedUrl(null);
+  };
+
+  const stopRecording = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+    }
+    recorderRef.current = null;
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (ctxRef.current) {
+      void ctxRef.current.close().catch(() => {});
+      ctxRef.current = null;
+    }
+    setMicLevel(0);
+    setIsRecording(false);
+  };
+
+  useEffect(() => {
+    const cache = blobCacheRef.current;
+    return () => {
+      stopPlayback();
+      stopRecording();
+      clearAudioUrl();
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, []);
+
+  const playBrowserFallback = (
+    itemKey: string,
+    fallbackText: string,
+    seq: number
+  ) => {
+    if (seq !== playbackSeqRef.current) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setLoadingItemKey(null);
+      setPlayingItemKey(null);
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(fallbackText);
+      utterance.lang = accent.languageCode;
+      utterance.rate = speechSpeed === "slow" ? 0.72 : 0.95;
+      const voices = window.speechSynthesis.getVoices();
+      const match =
+        voices.find(
+          (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
+        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
+      if (match) utterance.voice = match;
+      utterance.onend = () => {
+        if (seq === playbackSeqRef.current) setPlayingItemKey(null);
+      };
+      utterance.onerror = () => {
+        if (seq === playbackSeqRef.current) setPlayingItemKey(null);
+      };
+      setLoadingItemKey(null);
+      setPlayingItemKey(itemKey);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      if (seq === playbackSeqRef.current) {
+        setLoadingItemKey(null);
+        setPlayingItemKey(null);
+      }
+    }
+  };
+
+  const playDrillItem = async (itemKey: string, fallbackText: string) => {
+    if (playingItemKey === itemKey || loadingItemKey === itemKey) {
+      stopPlayback();
+      return;
+    }
+
+    stopPlayback();
+    const seq = playbackSeqRef.current;
+
+    if (!usingNaturalVoice) {
+      playBrowserFallback(itemKey, fallbackText, seq);
+      return;
+    }
+
+    const cacheKey = `${accentId}:${activeDeck.id}:${itemKey}:${speechSpeed}`;
+
+    const playUrl = (url: string) => {
+      if (seq !== playbackSeqRef.current) return;
+      const audio = new Audio(url);
+      playbackAudioRef.current = audio;
+      setLoadingItemKey(null);
+      setPlayingItemKey(itemKey);
+      audio.onended = () => {
+        if (seq === playbackSeqRef.current) {
+          playbackAudioRef.current = null;
+          setPlayingItemKey(null);
+        }
+      };
+      audio.onerror = () => {
+        if (seq === playbackSeqRef.current) {
+          playbackAudioRef.current = null;
+          playBrowserFallback(itemKey, fallbackText, seq);
+        }
+      };
+      void audio.play().catch(() => {
+        if (seq === playbackSeqRef.current) {
+          playbackAudioRef.current = null;
+          playBrowserFallback(itemKey, fallbackText, seq);
+        }
+      });
+    };
+
+    const cachedUrl = blobCacheRef.current.get(cacheKey);
+    if (cachedUrl) {
+      playUrl(cachedUrl);
+      return;
+    }
+
+    setLoadingItemKey(itemKey);
+    try {
+      const qs = new URLSearchParams({
+        deck: activeDeck.id,
+        item: itemKey,
+        speed: speechSpeed,
+        accent: accentId,
+      });
+      const res = await fetch(`/api/sound-drill-audio?${qs.toString()}`);
+      if (!res.ok) throw new Error("Drill audio unavailable");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      blobCacheRef.current.set(cacheKey, url);
+      playUrl(url);
+    } catch {
+      playBrowserFallback(itemKey, fallbackText, seq);
+    }
+  };
+
+  const startRecording = async () => {
+    stopPlayback();
+    setMicError(null);
+    clearAudioUrl();
+    if (typeof navigator === "undefined" || !navigator.mediaDevices) {
+      setMicError(
+        "Microphone isn't available here — you can still listen and practice out loud."
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        if (chunksRef.current.length > 0) {
+          const blob = new Blob(chunksRef.current, {
+            type: recorder.mimeType || "audio/webm",
+          });
+          const url = URL.createObjectURL(blob);
+          recordedUrlRef.current = url;
+          setRecordedUrl(url);
+        }
+      };
+      recorder.start();
+      setIsRecording(true);
+
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        const src = ctx.createMediaStreamSource(stream);
+        src.connect(analyser);
+        ctxRef.current = ctx;
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          if (!streamRef.current) return;
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          setMicLevel(Math.min(1, sum / data.length / 75));
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    } catch {
+      setMicError(
+        "Microphone access was denied — you can still listen and repeat out loud."
+      );
+    }
+  };
+
+  const handleSelectDeck = (index: number) => {
+    stopPlayback();
+    stopRecording();
+    clearAudioUrl();
+    setDeckIndex(index);
+  };
+
+  const handleChangeSpeed = (mode: "normal" | "slow") => {
+    if (mode !== speechSpeed) {
+      stopPlayback();
+      setSpeechSpeed(mode);
+    }
+  };
+
+  const handleSaveItem = (key: string, phrase: string, note: string) => {
+    onSaveToPhrasebook(phrase, note, activeDeck.title);
+    setSavedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+  };
+
+  const handleMarkDoneAndNext = () => {
+    stopPlayback();
+    stopRecording();
+    if (!completedDecks.includes(activeDeck.id)) {
+      const nextCompleted = [...completedDecks, activeDeck.id];
+      setCompletedDecks(nextCompleted);
+      if (completedDecks.length === 0) {
+        onPracticeComplete();
+      }
+    }
+    if (deckIndex < SOUND_DRILL_DECKS.length - 1) {
+      clearAudioUrl();
+      setDeckIndex((prev) => prev + 1);
+    }
+  };
+
+  const isCurrentDone = completedDecks.includes(activeDeck.id);
+
+  const renderPlayIcon = (itemKey: string, sizeClass = "h-3.5 w-3.5") => {
+    if (loadingItemKey === itemKey) {
+      return (
+        <Loader2
+          className={`${sizeClass} shrink-0 animate-spin text-[#8C6B23] dark:text-[#D8BE82]`}
+        />
+      );
+    }
+    if (playingItemKey === itemKey) {
+      return (
+        <Square
+          className={`${sizeClass} shrink-0 fill-current text-[#8C6B23] dark:text-[#D8BE82]`}
+        />
+      );
+    }
+    return (
+      <Volume2
+        className={`${sizeClass} shrink-0 text-[#8C6B23] dark:text-[#D8BE82]`}
+      />
+    );
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-4xl space-y-5 pb-14">
+      {/* Top row */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            stopPlayback();
+            stopRecording();
+            onBack();
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-slate-600 transition hover:bg-[#EAE5D9] hover:text-[#0B1324] dark:text-slate-300 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          All Modes
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-white p-1 dark:border-[#1E2B45] dark:bg-[#0C1426]">
+            {NATIVE_LANGUAGE_OPTIONS.map((opt) => {
+              const active = nativeLanguage === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeNativeLanguage(opt.id)}
+                  className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                    active
+                      ? "bg-[#0B162C] text-[#F6F3EC] shadow-xs dark:bg-[#14223E] dark:text-[#F4F2EC] dark:ring-1 dark:ring-[#C9A962]/60"
+                      : "text-slate-600 hover:text-[#0B1324] dark:text-slate-300 dark:hover:text-[#F4F2EC]"
+                  }`}
+                >
+                  {opt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+            {usingNaturalVoice ? (
+              <>
+                <Volume2 className="h-3.5 w-3.5" />
+                {accent.shortLabel} Voice
+              </>
+            ) : (
+              <>
+                <WifiOff className="h-3.5 w-3.5" />
+                Offline Device Voice
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+
+      {/* Header + Deck selector */}
+      <section className="glass-card space-y-4 rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+              Sound{" "}
+              <span className="text-[#8C6B23] dark:text-[#D8BE82]">Drills</span>
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
+              {usingNaturalVoice
+                ? `Natural ${accent.shortLabel} coach audio for tricky English sounds — with offline fallback anytime.`
+                : "Short \u201cRepeat After Me\u201d drills for tricky English sounds — works anytime without internet."}
+            </p>
+          </div>
+          {completedDecks.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {completedDecks.length} / {SOUND_DRILL_DECKS.length} done
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {SOUND_DRILL_DECKS.map((deck, idx) => {
+            const active = idx === deckIndex;
+            const done = completedDecks.includes(deck.id);
+            return (
+              <button
+                key={deck.id}
+                type="button"
+                onClick={() => handleSelectDeck(idx)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                  active
+                    ? "border-[#0B162C] bg-[#0B162C] text-[#F6F3EC] shadow-xs dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#F4F2EC]"
+                    : "border-[#E6E0D3] bg-[#F9F7F2] text-slate-700 hover:border-[#C29F52]/60 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300 dark:hover:bg-[#121D35]"
+                }`}
+              >
+                {done && (
+                  <Check className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
+                )}
+                {deck.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Active Drill Card */}
+      <section className="glass-card space-y-5 rounded-3xl p-5 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <span className="inline-block rounded-md bg-[#F2EFE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300">
+              {activeDeck.tag}
+            </span>
+            <h2 className="text-2xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+              {activeDeck.title}
+            </h2>
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] p-1 dark:border-[#1E2B45] dark:bg-[#080F1E]">
+            {(["normal", "slow"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => handleChangeSpeed(mode)}
+                className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                  speechSpeed === mode
+                    ? "bg-white text-[#0B1324] shadow-xs dark:bg-[#162544] dark:text-[#F4F2EC]"
+                    : "text-slate-500 hover:text-[#0B1324] dark:text-slate-400 dark:hover:text-[#F4F2EC]"
+                }`}
+              >
+                {mode === "normal" ? "Normal" : "Slow"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Mouth Cue + Native Language Tip */}
+        <div className="space-y-2.5 rounded-2xl border border-[#DEC994] bg-[#FBF6E8] p-4 dark:border-[#C9A962]/25 dark:bg-[#C9A962]/10">
+          <p className="text-xs leading-relaxed text-[#0B1324] dark:text-[#F4F2EC] sm:text-sm">
+            <strong className="text-[#8C6B23] dark:text-[#D8BE82]">
+              How to say it:
+            </strong>{" "}
+            {activeDeck.mouthCue}
+          </p>
+          <p className="border-t border-[#DEC994]/70 pt-2 text-xs leading-relaxed text-[#6B5016] dark:border-[#C9A962]/20 dark:text-[#E2CB92] sm:text-sm">
+            <strong>{tipLabel}:</strong> {tipText}
+          </p>
+        </div>
+
+        {/* Contrast Pairs Grid */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Tap a word to listen, or play the pair
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {activeDeck.pairs.map((pair, idx) => {
+              const pairSaveKey = `${activeDeck.id}-${pair.left}-${pair.right}`;
+              const leftKey = `word:${idx}:left`;
+              const rightKey = `word:${idx}:right`;
+              const pairPlayKey = `pair:${idx}`;
+              const isSaved = savedKeys.includes(pairSaveKey);
+              const isLeftActive =
+                playingItemKey === leftKey || loadingItemKey === leftKey;
+              const isRightActive =
+                playingItemKey === rightKey || loadingItemKey === rightKey;
+              const isPairActive =
+                playingItemKey === pairPlayKey ||
+                loadingItemKey === pairPlayKey;
+
+              return (
+                <div
+                  key={pairSaveKey}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-4 dark:border-[#1A2640] dark:bg-[#080F1E]"
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void playDrillItem(leftKey, pair.left)}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-sm font-extrabold transition ${
+                        isLeftActive
+                          ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
+                          : "border-[#E2DCD0] bg-white text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+                      }`}
+                    >
+                      {renderPlayIcon(leftKey, "h-3.5 w-3.5")}
+                      {pair.left}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void playDrillItem(rightKey, pair.right)}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-sm font-extrabold transition ${
+                        isRightActive
+                          ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
+                          : "border-[#E2DCD0] bg-white text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+                      }`}
+                    >
+                      {renderPlayIcon(rightKey, "h-3.5 w-3.5")}
+                      {pair.right}
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {pair.contrastHint}
+                  </p>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void playDrillItem(
+                          pairPlayKey,
+                          `${pair.left}. ... ${pair.right}.`
+                        )
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                        isPairActive
+                          ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
+                          : "border-[#E2DCD0] bg-white text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+                      }`}
+                    >
+                      {renderPlayIcon(pairPlayKey, "h-3 w-3")}
+                      {playingItemKey === pairPlayKey ? "Stop" : "Play pair"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSaveItem(
+                          pairSaveKey,
+                          `${pair.left} / ${pair.right}`,
+                          pair.contrastHint
+                        )
+                      }
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                        isSaved
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                          : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/60"
+                      }`}
+                    >
+                      {isSaved ? (
+                        <>
+                          <Check className="h-3 w-3" />
+                          Saved
+                        </>
+                      ) : (
+                        <>
+                          <Bookmark className="h-3 w-3" />
+                          Save
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Practice Sentence Studio */}
+        <div className="space-y-4 rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-4 dark:border-[#1A2640] dark:bg-[#080F1E] sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+              Practice Sentence
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                handleSaveItem(
+                  `${activeDeck.id}-sentence`,
+                  activeDeck.practiceSentence,
+                  `Practice sentence for ${activeDeck.title}`
+                )
+              }
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                savedKeys.includes(`${activeDeck.id}-sentence`)
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                  : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300"
+              }`}
+            >
+              {savedKeys.includes(`${activeDeck.id}-sentence`) ? (
+                <>
+                  <Check className="h-3 w-3" />
+                  Saved
+                </>
+              ) : (
+                <>
+                  <Bookmark className="h-3 w-3" />
+                  Save Sentence
+                </>
+              )}
+            </button>
+          </div>
+
+          <p className="text-lg font-extrabold leading-snug text-[#0B1324] dark:text-[#F4F2EC] sm:text-xl">
+            &ldquo;{activeDeck.practiceSentence}&rdquo;
+          </p>
+
+          {micError && (
+            <p className="rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#6B5016] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/10 dark:text-[#E2CB92]">
+              {micError}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                void playDrillItem("sentence", activeDeck.practiceSentence)
+              }
+              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
+                playingItemKey === "sentence" || loadingItemKey === "sentence"
+                  ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
+                  : "border-[#E2DCD0] bg-white text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+              }`}
+            >
+              {renderPlayIcon("sentence", "h-4 w-4")}
+              {playingItemKey === "sentence" ? "Stop" : "Listen"}
+            </button>
+
+            {!isRecording ? (
+              <button
+                type="button"
+                onClick={startRecording}
+                className="gold-shimmer inline-flex items-center gap-2 rounded-xl bg-[#0B162C] px-5 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B] sm:text-sm"
+              >
+                <Mic className="h-4 w-4" />
+                {recordedUrl ? "Record Again" : "Record Yourself"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 sm:text-sm"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                Stop Recording
+              </button>
+            )}
+
+            {isRecording && (
+              <div className="flex items-center gap-2 rounded-full border border-[#E6E0D3] bg-white px-3 py-1.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                <div className="h-2 w-20 overflow-hidden rounded-full bg-[#E6E0D3] dark:bg-[#1E2B45]">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-75"
+                    style={{ width: `${Math.max(10, micLevel * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {recordedUrl && (
+            <div className="pt-1">
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Compare Your Voice
+              </p>
+              <audio controls src={recordedUrl} className="w-full" />
+            </div>
+          )}
+        </div>
+
+        {/* Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D3] pt-4 dark:border-[#1A2640]">
+          <button
+            type="button"
+            disabled={deckIndex === 0}
+            onClick={() => handleSelectDeck(Math.max(0, deckIndex - 1))}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-4 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 disabled:opacity-40 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-200 dark:hover:bg-[#121D35]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Previous
+          </button>
+
+          <button
+            type="button"
+            onClick={handleMarkDoneAndNext}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B162C] px-5 py-2 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+          >
+            {isCurrentDone ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <Check className="h-3.5 w-3.5" />
+            )}
+            {deckIndex < SOUND_DRILL_DECKS.length - 1
+              ? "Mark Done & Next"
+              : isCurrentDone
+                ? "Completed"
+                : "Mark Done"}
+            {deckIndex < SOUND_DRILL_DECKS.length - 1 && (
+              <ArrowRight className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
