@@ -1,8 +1,15 @@
-import type { PhrasebookItem, StreakData } from "./types";
+import type {
+  PhrasebookItem,
+  SavedTeleprompterScript,
+  StreakData,
+} from "./types";
 
 const STREAK_KEY = "talk2me_streak_v1";
 const PHRASEBOOK_KEY = "talk2me_phrasebook_v1";
+const CUSTOM_SCRIPTS_KEY = "talk2me_custom_scripts_v1";
+const WARMUP_KEY = "talk2me_warmup_v1";
 const MAX_PHRASES = 150;
+const MAX_CUSTOM_SCRIPTS = 20;
 
 function todayKey(date = new Date()): string {
   const y = date.getFullYear();
@@ -169,4 +176,77 @@ export function togglePhrasebookItem(
   }
   const next = addItemsToPhrasebook([item]);
   return { items: next, saved: true };
+}
+
+export function loadCustomScripts(): SavedTeleprompterScript[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_SCRIPTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedTeleprompterScript =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as SavedTeleprompterScript).id === "string" &&
+        typeof (item as SavedTeleprompterScript).title === "string" &&
+        typeof (item as SavedTeleprompterScript).script === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomScript(input: {
+  title: string;
+  script: string;
+  wpm: number;
+}): SavedTeleprompterScript[] {
+  const cleanedTitle = input.title.trim().slice(0, 80);
+  const cleanedScript = input.script.trim().slice(0, 6000);
+  if (!cleanedTitle || !cleanedScript) return loadCustomScripts();
+
+  const existing = loadCustomScripts();
+  const nextItem: SavedTeleprompterScript = {
+    id: `cs-${Date.now()}`,
+    title: cleanedTitle,
+    script: cleanedScript,
+    wpm: Math.max(100, Math.min(220, Math.round(input.wpm) || 150)),
+    createdAt: Date.now(),
+  };
+  const next = [nextItem, ...existing].slice(0, MAX_CUSTOM_SCRIPTS);
+  try {
+    localStorage.setItem(CUSTOM_SCRIPTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+export function deleteCustomScript(id: string): SavedTeleprompterScript[] {
+  const next = loadCustomScripts().filter((item) => item.id !== id);
+  try {
+    localStorage.setItem(CUSTOM_SCRIPTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+export function isWarmupDoneToday(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(WARMUP_KEY) === todayKey();
+  } catch {
+    return false;
+  }
+}
+
+export function markWarmupDoneToday(): void {
+  try {
+    localStorage.setItem(WARMUP_KEY, todayKey());
+  } catch {
+    // ignore storage errors
+  }
 }

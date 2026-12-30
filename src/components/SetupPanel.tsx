@@ -6,6 +6,7 @@ import {
   ArrowRight,
   AudioWaveform,
   Briefcase,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -16,6 +17,7 @@ import {
   Headphones,
   Loader2,
   MessageCircle,
+  MessageSquareQuote,
   Mic,
   Search,
   Square,
@@ -54,11 +56,15 @@ interface SetupPanelProps {
   onOpenTeleprompter: () => void;
   onOpenOfflineInterview: () => void;
   onOpenSoundDrills: () => void;
+  onOpenPhraseUpgrades: () => void;
+  onOpenWarmup: () => void;
+  warmupDoneToday: boolean;
   onPreviewSample: () => void;
   apiConfigured: boolean | null;
   isOnline: boolean;
   liveCallsRemaining: number | null;
   liveCallsLimit: number;
+  globalLimitReached: boolean;
   limitsResetAt: string | null;
   onOpenSupport: () => void;
   errorMessage: string | null;
@@ -100,11 +106,15 @@ export function SetupPanel({
   onOpenTeleprompter,
   onOpenOfflineInterview,
   onOpenSoundDrills,
+  onOpenPhraseUpgrades,
+  onOpenWarmup,
+  warmupDoneToday,
   onPreviewSample,
   apiConfigured,
   isOnline,
   liveCallsRemaining,
   liveCallsLimit,
+  globalLimitReached,
   limitsResetAt,
   onOpenSupport,
   errorMessage,
@@ -414,28 +424,46 @@ export function SetupPanel({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={
-            !isOnline
-              ? onOpenOfflineInterview
-              : dailyLimitReached
-                ? onOpenSoundDrills
-                : onStartDailyChallenge
-          }
-          className="gold-shimmer inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-4 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
-        >
-          {dailyLimitReached ? (
-            <AudioWaveform className="h-3.5 w-3.5" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenWarmup}
+            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+              warmupDoneToday
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                : !isOnline || dailyLimitReached
+                  ? "gold-shimmer border-[#0B162C] bg-[#0B162C] text-[#F6F3EC] hover:bg-[#132242] dark:border-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+                  : "border-[#DEC994] bg-[#FBF6E8] text-[#7A5B1A] hover:bg-[#F5EBD0] dark:border-[#C9A962]/35 dark:bg-[#121D35] dark:text-[#E2CB92] dark:hover:bg-[#182644]"
+            }`}
+          >
+            {warmupDoneToday ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <Flame className="h-3.5 w-3.5" />
+            )}
+            {warmupDoneToday ? "Warm-Up Done" : "2-Min Warm-Up"}
+          </button>
+
+          {isOnline && !dailyLimitReached ? (
+            <button
+              type="button"
+              onClick={onStartDailyChallenge}
+              className="gold-shimmer inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-4 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            >
+              <Mic className="h-3.5 w-3.5" />
+              Today&apos;s 3-Min Practice
+            </button>
           ) : (
-            <Mic className="h-3.5 w-3.5" />
+            <button
+              type="button"
+              onClick={onOpenPhraseUpgrades}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3.5 py-2.5 text-xs font-bold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            >
+              <MessageSquareQuote className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+              Native Upgrades
+            </button>
           )}
-          {!isOnline
-            ? "Offline Interview"
-            : dailyLimitReached
-              ? "Practice Sound Drills"
-              : "Today's 3-Min Practice"}
-        </button>
+        </div>
       </div>
 
       {/* Daily Limit Reached Banner */}
@@ -447,7 +475,9 @@ export function SetupPanel({
             </div>
             <div className="space-y-0.5 text-sm">
               <p className="font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-                You&apos;ve used all {liveCallsLimit} free AI calls for today
+                {globalLimitReached
+                  ? "Today's free community live calls are full"
+                  : `You've used all ${liveCallsLimit} free AI calls for today`}
               </p>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
                 {resetInfo ? (
@@ -456,21 +486,35 @@ export function SetupPanel({
                     <strong className="text-[#8C6B23] dark:text-[#D8BE82]">
                       {resetInfo.localTime}
                     </strong>{" "}
-                    ({resetInfo.countdown}) — your daily calls refresh
+                    ({resetInfo.countdown}) — free AI calls refresh
                     automatically.
                   </>
                 ) : (
-                  "Your daily free AI calls refresh automatically tomorrow."
+                  "Free AI calls refresh automatically tomorrow."
                 )}{" "}
-                Meanwhile, practice unlimited with the modes below:
+                Meanwhile, practice unlimited with our 100% offline modes:
               </p>
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <button
               type="button"
-              onClick={onOpenSoundDrills}
+              onClick={onOpenWarmup}
               className="inline-flex items-center justify-center rounded-xl bg-[#0B162C] px-3.5 py-2 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            >
+              2-Min Warm-Up
+            </button>
+            <button
+              type="button"
+              onClick={onOpenPhraseUpgrades}
+              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            >
+              Native Upgrades
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSoundDrills}
+              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
             >
               Sound Drills
             </button>
@@ -480,13 +524,6 @@ export function SetupPanel({
               className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
             >
               Teleprompter
-            </button>
-            <button
-              type="button"
-              onClick={onOpenOfflineInterview}
-              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              Offline Interview
             </button>
           </div>
         </div>
@@ -689,6 +726,32 @@ export function SetupPanel({
                 Tagalog speakers (self-practice · no AI score).
               </p>
             </div>
+          </button>
+
+          {/* Native Upgrades Deck */}
+          <button
+            type="button"
+            onClick={onOpenPhraseUpgrades}
+            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left sm:col-span-2 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-3 sm:items-center">
+              <div className="shrink-0 rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <MessageSquareQuote className="h-5 w-5" />
+              </div>
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                  Native Upgrades
+                  <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Swap Filipino-English habits for natural global phrases
+                  (self-practice · no AI score).
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+              Offline · 18 Cards
+            </span>
           </button>
         </div>
       </section>

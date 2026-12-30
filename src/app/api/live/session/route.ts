@@ -3,7 +3,11 @@ import { GoogleGenAI } from "@google/genai";
 import { getAccentById, type AccentOption } from "@/lib/accents";
 import {
   DAILY_LIMITS,
+  checkGlobalDailyLimit,
   checkRateLimit,
+  getNextUtcResetIso,
+  globalRateLimitResponse,
+  peekGlobalDailyLimit,
   rateLimitResponse,
 } from "@/lib/rate-limit";
 import { buildLiveSystemInstruction, buildOpeningCue } from "@/lib/scenarios";
@@ -71,6 +75,14 @@ async function resolveAccentVoice(
 }
 
 export async function POST(request: Request) {
+  const globalPeek = await peekGlobalDailyLimit(
+    "live-session",
+    DAILY_LIMITS.globalLiveSession
+  );
+  if (globalPeek.remaining <= 0) {
+    return globalRateLimitResponse(getNextUtcResetIso());
+  }
+
   const rl = await checkRateLimit(request, {
     bucket: "live-session",
     burstLimit: 4,
@@ -79,6 +91,17 @@ export async function POST(request: Request) {
   });
   if (!rl.allowed) {
     return rateLimitResponse(rl);
+  }
+
+  const globalCheck = await checkGlobalDailyLimit(
+    "live-session",
+    DAILY_LIMITS.globalLiveSession
+  );
+  if (!globalCheck.allowed) {
+    return globalRateLimitResponse(
+      getNextUtcResetIso(),
+      globalCheck.retryAfterSeconds
+    );
   }
 
   const apiKey = process.env.GEMINI_API_KEY;

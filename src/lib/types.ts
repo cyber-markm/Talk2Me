@@ -5,7 +5,20 @@ export type TeleprompterRoleId =
   | "airline-speaker"
   | "tv-host"
   | "keynote-pitch"
-  | "speed-drill";
+  | "speed-drill"
+  | "podcast-host"
+  | "flight-attendant"
+  | "sports-caster"
+  | "bpo-deescalation"
+  | "ted-opener";
+
+export interface SavedTeleprompterScript {
+  id: string;
+  title: string;
+  script: string;
+  wpm: number;
+  createdAt: number;
+}
 
 export interface TeleprompterScript {
   id: TeleprompterRoleId;
@@ -142,4 +155,5 @@ export type AppView =
   | "feedback"
   | "teleprompter"
   | "offline-interview"
-  | "sound-drills";
+  | "sound-drills"
+  | "phrase-upgrades";

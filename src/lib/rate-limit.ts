@@ -26,6 +26,7 @@ function parseEnvInt(name: string, fallback: number): number {
 
 export const DAILY_LIMITS = {
   liveSession: parseEnvInt("DAILY_LIVE_CALL_LIMIT", 5),
+  globalLiveSession: parseEnvInt("GLOBAL_DAILY_LIVE_CALL_LIMIT", 18),
   feedback: parseEnvInt("DAILY_FEEDBACK_LIMIT", 15),
   tpGenerate: parseEnvInt("DAILY_SCRIPT_LIMIT", 15),
   tpScore: parseEnvInt("DAILY_TELEPROMPTER_SCORE_LIMIT", 10),
@@ -45,6 +46,7 @@ const HAS_UPSTASH = Boolean(UPSTASH_URL && UPSTASH_TOKEN);
 const MAX_KEYS = 5000;
 const burstHits = new Map<string, number[]>();
 const dailyCounts = new Map<string, number>();
+const globalDailyCounts = new Map<string, number>();
 
 function getClientHash(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
@@ -264,6 +266,104 @@ export async function peekDailyLimit(
     remaining: Math.max(0, dailyLimit - used),
     limit: dailyLimit,
   };
+}
+
+export async function peekGlobalDailyLimit(
+  bucket: string,
+  globalLimit: number
+): Promise<{ used: number; remaining: number; limit: number }> {
+  const today = utcDayKey();
+  const memKey = `global:${bucket}:${today}`;
+  let used = globalDailyCounts.get(memKey) ?? 0;
+
+  if (HAS_UPSTASH) {
+    const raw = await upstashCommand(["GET", `t2m:g:${bucket}:${today}`]);
+    if (typeof raw === "string") {
+      const parsed = Number.parseInt(raw, 10);
+      if (Number.isFinite(parsed) && parsed >= 0) used = parsed;
+    } else if (raw === null) {
+      used = 0;
+    }
+  }
+
+  return {
+    used,
+    remaining: Math.max(0, globalLimit - used),
+    limit: globalLimit,
+  };
+}
+
+export async function checkGlobalDailyLimit(
+  bucket: string,
+  globalLimit: number
+): Promise<{
+  allowed: boolean;
+  used: number;
+  remaining: number;
+  limit: number;
+  retryAfterSeconds: number;
+}> {
+  const today = utcDayKey();
+  const retryAfterSeconds = secondsUntilNextUtcDay();
+
+  if (HAS_UPSTASH) {
+    const redisKey = `t2m:g:${bucket}:${today}`;
+    const countRaw = await upstashCommand(["INCR", redisKey]);
+    if (typeof countRaw === "number") {
+      if (countRaw === 1) {
+        await upstashCommand(["EXPIRE", redisKey, retryAfterSeconds + 60]);
+      }
+      return {
+        allowed: countRaw <= globalLimit,
+        used: countRaw,
+        remaining: Math.max(0, globalLimit - countRaw),
+        limit: globalLimit,
+        retryAfterSeconds,
+      };
+    }
+  }
+
+  const memKey = `global:${bucket}:${today}`;
+  const current = globalDailyCounts.get(memKey) ?? 0;
+  if (current >= globalLimit) {
+    return {
+      allowed: false,
+      used: current,
+      remaining: 0,
+      limit: globalLimit,
+      retryAfterSeconds,
+    };
+  }
+  const next = current + 1;
+  globalDailyCounts.set(memKey, next);
+  return {
+    allowed: true,
+    used: next,
+    remaining: Math.max(0, globalLimit - next),
+    limit: globalLimit,
+    retryAfterSeconds,
+  };
+}
+
+export function globalRateLimitResponse(
+  resetAtIso = getNextUtcResetIso(),
+  retryAfterSeconds = secondsUntilNextUtcDay()
+) {
+  return NextResponse.json(
+    {
+      error:
+        "Today's free community live-call pool is full. You can still use 2-Min Warm-Up, Native Upgrades, Sound Drills, Teleprompter & Phrasebook anytime — free AI calls refresh tomorrow!",
+      code: "GLOBAL_DAILY_LIMIT_REACHED",
+      retryAfterSeconds,
+      resetAt: resetAtIso,
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(retryAfterSeconds),
+      },
+    }
+  );
 }
 
 export function rateLimitResponse(result: RateLimitResult) {

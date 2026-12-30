@@ -356,6 +356,14 @@ export function useLiveVoiceSession() {
         };
 
         if (!res.ok || !payload.interactionId || !payload.authToken) {
+          if (payload.code === "GLOBAL_DAILY_LIMIT_REACHED") {
+            const resetInfo = formatResetTimeInfo(payload.resetAt);
+            if (resetInfo) {
+              throw new Error(
+                `Today's free community live-call pool is full. Come back at ${resetInfo.fullText} — meanwhile, 2-Min Warm-Up, Native Upgrades, Sound Drills & Teleprompter are always free!`
+              );
+            }
+          }
           if (payload.code === "DAILY_LIMIT_REACHED") {
             const resetInfo = formatResetTimeInfo(payload.resetAt);
             if (resetInfo) {

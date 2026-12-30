@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  Bookmark,
   Check,
   CheckCircle2,
   Edit3,
@@ -19,6 +20,7 @@ import {
   Square,
   Sun,
   Target,
+  Trash2,
   Video,
   VideoOff,
   Volume2,
@@ -26,6 +28,11 @@ import {
   WifiOff,
 } from "lucide-react";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import {
+  deleteCustomScript,
+  loadCustomScripts,
+  saveCustomScript,
+} from "@/lib/local-progress";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { shareOrDownloadScorecard } from "@/lib/share-card";
 import {
@@ -35,9 +42,60 @@ import {
 } from "@/lib/teleprompter-scripts";
 import type {
   NativeLanguageId,
+  SavedTeleprompterScript,
   TeleprompterFeedback,
   TeleprompterRoleId,
 } from "@/lib/types";
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0?: { transcript?: string };
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+const FILLER_REGEX = /\b(um+|uh+|er+|ah+|like|actually|basically|you know)\b/gi;
+
+function countFillers(text: string): {
+  total: number;
+  breakdown: Record<string, number>;
+  words: number;
+} {
+  const breakdown: Record<string, number> = {};
+  let total = 0;
+  const matches = text.match(FILLER_REGEX) ?? [];
+  for (const raw of matches) {
+    const key = raw.toLowerCase();
+    const norm =
+      key.startsWith("um")
+        ? "um"
+        : key.startsWith("uh")
+          ? "uh"
+          : key.startsWith("er")
+            ? "er"
+            : key.startsWith("ah")
+              ? "ah"
+              : key;
+    breakdown[norm] = (breakdown[norm] ?? 0) + 1;
+    total += 1;
+  }
+  const words = countWords(text);
+  return { total, breakdown, words };
+}
 
 type PrompterPhase = "idle" | "countdown" | "rolling" | "paused" | "review";
 type TextSizeKey = "sm" | "md" | "lg";
@@ -133,6 +191,15 @@ export function TeleprompterStage({
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isEditingScript, setIsEditingScript] = useState(false);
+  const [customScripts, setCustomScripts] = useState<SavedTeleprompterScript[]>(
+    []
+  );
+  const [customScriptTitle, setCustomScriptTitle] = useState("");
+  const [scriptSavedNotice, setScriptSavedNotice] = useState(false);
+  const [speechRecSupported, setSpeechRecSupported] = useState(false);
+  const [fillerCheckEnabled, setFillerCheckEnabled] = useState(true);
+  const [fillerCounts, setFillerCounts] = useState<Record<string, number>>({});
+  const [spokenWords, setSpokenWords] = useState(0);
   const [shareState, setShareState] = useState<"idle" | "saving" | "done">(
     "idle"
   );
@@ -178,6 +245,87 @@ export function TeleprompterStage({
   const recordedUrlRef = useRef<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoStreamRef = useRef<MediaStream | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const finalTranscriptRef = useRef("");
+
+  useEffect(() => {
+    setCustomScripts(loadCustomScripts());
+    if (typeof window !== "undefined") {
+      const w = window as unknown as {
+        SpeechRecognition?: new () => SpeechRecognitionLike;
+        webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+      };
+      setSpeechRecSupported(
+        Boolean(w.SpeechRecognition || w.webkitSpeechRecognition)
+      );
+    }
+  }, []);
+
+  const stopFillerRecognition = useCallback(() => {
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  const startFillerRecognition = useCallback(() => {
+    if (!fillerCheckEnabled || !recordAudio || typeof window === "undefined") {
+      return;
+    }
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Ctor) return;
+    stopFillerRecognition();
+    try {
+      const rec = new Ctor();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-US";
+      rec.onresult = (ev) => {
+        let interim = "";
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          const text = res?.[0]?.transcript ?? "";
+          if (res?.isFinal) {
+            finalTranscriptRef.current += ` ${text}`;
+          } else {
+            interim += ` ${text}`;
+          }
+        }
+        const combined = `${finalTranscriptRef.current} ${interim}`.trim();
+        const stats = countFillers(combined);
+        setFillerCounts(stats.breakdown);
+        setSpokenWords(stats.words);
+      };
+      rec.onerror = () => {
+        // silently degrade if dual mic capture is unsupported on device
+      };
+      rec.onend = () => {
+        if (phaseRef.current === "rolling" && recognitionRef.current === rec) {
+          try {
+            rec.start();
+          } catch {
+            // ignore restart error
+          }
+        }
+      };
+      recognitionRef.current = rec;
+      rec.start();
+    } catch {
+      recognitionRef.current = null;
+    }
+  }, [fillerCheckEnabled, recordAudio, stopFillerRecognition]);
 
   useEffect(() => {
     wpmRef.current = wpm;
@@ -290,6 +438,7 @@ export function TeleprompterStage({
     return () => {
       cleanupTimers();
       cleanupAudioHardware();
+      stopFillerRecognition();
       if (videoStreamRef.current) {
         videoStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -442,6 +591,7 @@ export function TeleprompterStage({
 
   const finishTake = useCallback(() => {
     cleanupTimers();
+    stopFillerRecognition();
     const duration = elapsedRef.current;
     setPhase("review");
     onPracticeComplete();
@@ -614,6 +764,9 @@ export function TeleprompterStage({
     setScoringError(null);
     setElapsedSeconds(0);
     elapsedRef.current = 0;
+    finalTranscriptRef.current = "";
+    setFillerCounts({});
+    setSpokenWords(0);
     resetScrollPosition();
 
     const micReady = await setupMicrophone();
@@ -646,6 +799,7 @@ export function TeleprompterStage({
         }
         startTimer();
         startScrollLoop();
+        startFillerRecognition();
       }
     }, 850);
   };
@@ -653,6 +807,7 @@ export function TeleprompterStage({
   const handlePauseResume = () => {
     if (phase === "rolling") {
       cleanupTimers();
+      stopFillerRecognition();
       setPhase("paused");
       phaseRef.current = "paused";
       if (mediaRecorderRef.current?.state === "recording") {
@@ -674,11 +829,13 @@ export function TeleprompterStage({
       }
       startTimer();
       startScrollLoop();
+      startFillerRecognition();
     }
   };
 
   const handleRestart = () => {
     cleanupTimers();
+    stopFillerRecognition();
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
@@ -691,6 +848,9 @@ export function TeleprompterStage({
     setPhase("idle");
     setElapsedSeconds(0);
     elapsedRef.current = 0;
+    finalTranscriptRef.current = "";
+    setFillerCounts({});
+    setSpokenWords(0);
     setFeedback(null);
     setScoringError(null);
     resetScrollPosition();
@@ -802,6 +962,46 @@ export function TeleprompterStage({
           })}
         </div>
 
+        {/* My Saved Scripts */}
+        {customScripts.length > 0 && (
+          <div className="mt-3 space-y-2 border-t border-[#E6E0D3] pt-3 dark:border-[#1A2640]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+              My Saved Scripts ({customScripts.length})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {customScripts.map((saved) => (
+                <div
+                  key={saved.id}
+                  className="inline-flex items-center overflow-hidden rounded-xl border border-[#DEC994] bg-[#FBF6E8] dark:border-[#C9A962]/30 dark:bg-[#101B33]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleRestart();
+                      setTitle(saved.title);
+                      setScriptText(saved.script);
+                      setWpm(saved.wpm);
+                      setDeliveryCue("Your saved custom script — practice offline anytime.");
+                      setIsEditingScript(false);
+                    }}
+                    className="px-3 py-1.5 text-xs font-bold text-[#0B1324] transition hover:bg-[#F5EBD0] dark:text-[#F4F2EC] dark:hover:bg-[#162544]"
+                  >
+                    {saved.title}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustomScripts(deleteCustomScript(saved.id))}
+                    aria-label={`Delete ${saved.title}`}
+                    className="border-l border-[#DEC994]/70 px-2 py-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:border-[#C9A962]/20 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* AI Script Generator Row */}
         <div className="mt-4 flex flex-col gap-2.5 border-t border-[#E6E0D3] pt-4 dark:border-[#1A2640] sm:flex-row">
           <input
@@ -862,10 +1062,55 @@ export function TeleprompterStage({
 
       {/* Edit Script Drawer */}
       {isEditingScript && (
-        <section className="glass-card rounded-2xl p-4">
-          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Paste or edit your own script ({wordCount} words)
-          </label>
+        <section className="glass-card space-y-3 rounded-2xl p-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Paste or edit your own script ({wordCount} words)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                maxLength={60}
+                value={customScriptTitle}
+                onChange={(e) => setCustomScriptTitle(e.target.value)}
+                placeholder="Script title (to save offline)..."
+                className="flex-1 rounded-lg border border-[#E2DCD0] bg-white px-2.5 py-1.5 text-xs text-[#0B1324] placeholder-slate-400 outline-none focus:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 sm:w-48"
+              />
+              <button
+                type="button"
+                disabled={!scriptText.trim()}
+                onClick={() => {
+                  const chosenTitle =
+                    customScriptTitle.trim() ||
+                    title.trim() ||
+                    "My Custom Script";
+                  const next = saveCustomScript({
+                    title: chosenTitle,
+                    script: scriptText,
+                    wpm,
+                  });
+                  setCustomScripts(next);
+                  setTitle(chosenTitle);
+                  setCustomScriptTitle("");
+                  setScriptSavedNotice(true);
+                  window.setTimeout(() => setScriptSavedNotice(false), 2200);
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0B162C] px-3 py-1.5 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] disabled:opacity-50 dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+              >
+                {scriptSavedNotice ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Saved!
+                  </>
+                ) : (
+                  <>
+                    <Bookmark className="h-3.5 w-3.5" />
+                    Save Script
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
           <textarea
             rows={6}
             value={scriptText}
@@ -1178,8 +1423,63 @@ export function TeleprompterStage({
                 )}
                 {recordAudio ? "Record Voice" : "Read Only"}
               </button>
+
+              {speechRecSupported && recordAudio && (
+                <button
+                  type="button"
+                  disabled={isScrollingOrPaused || phase === "countdown"}
+                  onClick={() => setFillerCheckEnabled((prev) => !prev)}
+                  className={`hidden items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 sm:inline-flex ${
+                    fillerCheckEnabled
+                      ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962]/60 dark:bg-[#14223E] dark:text-[#E2CB92]"
+                      : "border-[#E2DCD0] bg-white text-slate-600 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300"
+                  }`}
+                  title="Free on-device filler word counter (um, uh, like, actually)"
+                >
+                  Filler Check: {fillerCheckEnabled ? "On" : "Off"}
+                </button>
+              )}
             </div>
           </div>
+
+          {/* Live / Post-take on-device filler-word & pacing summary */}
+          {speechRecSupported &&
+            fillerCheckEnabled &&
+            recordAudio &&
+            (phase === "rolling" || phase === "paused" || phase === "review") &&
+            spokenWords > 0 && (() => {
+              const entries = Object.entries(fillerCounts).sort(
+                (a, b) => b[1] - a[1]
+              );
+              const totalFillers = entries.reduce((s, [, c]) => s + c, 0);
+              const estWpm =
+                elapsedSeconds >= 5
+                  ? Math.round((spokenWords / elapsedSeconds) * 60)
+                  : null;
+              return (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-bold ${
+                      totalFillers === 0
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                        : "border-[#DEC994] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]"
+                    }`}
+                  >
+                    {totalFillers === 0
+                      ? "0 filler words"
+                      : `${totalFillers} filler${totalFillers === 1 ? "" : "s"} caught: ${entries
+                          .slice(0, 3)
+                          .map(([w, c]) => `${w} (${c})`)
+                          .join(", ")}`}
+                  </span>
+                  {estWpm !== null && (
+                    <span className="rounded-full border border-[#E6E0D3] bg-[#F9F7F2] px-3 py-1 font-semibold text-slate-600 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300">
+                      ~{estWpm} WPM on-device
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
 
           {/* Primary Action Buttons */}
           <div className="flex flex-wrap items-center gap-2.5 pt-1">

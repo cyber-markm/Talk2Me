@@ -15,9 +15,11 @@ import {
 } from "lucide-react";
 import { CallStage } from "@/components/CallStage";
 import { ConsentModal } from "@/components/ConsentModal";
+import { DailyWarmupModal } from "@/components/DailyWarmupModal";
 import { FeedbackCard } from "@/components/FeedbackCard";
 import { HistoryList } from "@/components/HistoryList";
 import { OfflineInterviewStage } from "@/components/OfflineInterviewStage";
+import { PhraseUpgradesStage } from "@/components/PhraseUpgradesStage";
 import { PhrasebookDrawer } from "@/components/PhrasebookDrawer";
 import { SetupPanel } from "@/components/SetupPanel";
 import { SoundDrillsStage } from "@/components/SoundDrillsStage";
@@ -27,6 +29,7 @@ import { useLiveVoiceSession } from "@/hooks/useLiveVoiceSession";
 import {
   EMPTY_STREAK,
   addItemsToPhrasebook,
+  isWarmupDoneToday,
   loadPhrasebook,
   loadStreak,
   recordPracticeToday,
@@ -84,7 +87,10 @@ export default function HomePage() {
     null
   );
   const [liveCallsLimit, setLiveCallsLimit] = useState<number>(5);
+  const [globalLimitReached, setGlobalLimitReached] = useState(false);
   const [limitsResetAt, setLimitsResetAt] = useState<string | null>(null);
+  const [warmupDoneToday, setWarmupDoneToday] = useState(false);
+  const [showWarmupModal, setShowWarmupModal] = useState(false);
   const [hasConsented, setHasConsented] = useState(false);
   const [showConsentModal, setShowConsentModal] = useState(false);
   const [pendingAction, setPendingAction] = useState<
@@ -116,6 +122,7 @@ export default function HomePage() {
         (data: {
           liveCallsRemaining?: number;
           liveCallsLimit?: number;
+          globalLimitReached?: boolean;
           resetAt?: string;
         }) => {
           if (typeof data.liveCallsRemaining === "number") {
@@ -123,6 +130,9 @@ export default function HomePage() {
           }
           if (typeof data.liveCallsLimit === "number") {
             setLiveCallsLimit(data.liveCallsLimit);
+          }
+          if (typeof data.globalLimitReached === "boolean") {
+            setGlobalLimitReached(data.globalLimitReached);
           }
           if (typeof data.resetAt === "string") {
             setLimitsResetAt(data.resetAt);
@@ -157,6 +167,7 @@ export default function HomePage() {
     try {
       setStreak(loadStreak());
       setPhrasebook(loadPhrasebook());
+      setWarmupDoneToday(isWarmupDoneToday());
       setHasConsented(
         localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted_v1"
       );
@@ -577,14 +588,36 @@ export default function HomePage() {
             onOpenTeleprompter={handleOpenTeleprompter}
             onOpenOfflineInterview={handleOpenOfflineInterview}
             onOpenSoundDrills={handleOpenSoundDrills}
+            onOpenPhraseUpgrades={() => setView("phrase-upgrades")}
+            onOpenWarmup={() => setShowWarmupModal(true)}
+            warmupDoneToday={warmupDoneToday}
             onPreviewSample={handlePreviewSample}
             apiConfigured={apiConfigured}
             isOnline={isOnline}
             liveCallsRemaining={liveCallsRemaining}
             liveCallsLimit={liveCallsLimit}
+            globalLimitReached={globalLimitReached}
             limitsResetAt={limitsResetAt}
             onOpenSupport={() => setShowSupportModal(true)}
             errorMessage={live.errorMessage}
+          />
+        )}
+
+        {view === "phrase-upgrades" && (
+          <PhraseUpgradesStage
+            nativeLanguage={resolveNativeLanguage(config)}
+            savedPhrases={savedPhrases}
+            onChangeNativeLanguage={(lang: NativeLanguageId) =>
+              setConfig((prev) => ({
+                ...prev,
+                nativeLanguage: lang,
+                cebuanoCoaching: true,
+              }))
+            }
+            onBack={() => setView("setup")}
+            onPracticeComplete={handlePracticeComplete}
+            onTogglePhrasebookItem={handleTogglePhrasebookItem}
+            onOpenPhrasebook={() => setShowPhrasebook(true)}
           />
         )}
 
@@ -750,6 +783,21 @@ export default function HomePage() {
             </button>
           </div>
         </footer>
+      )}
+
+      {/* Daily 2-Min Offline Warm-Up Modal */}
+      {showWarmupModal && (
+        <DailyWarmupModal
+          nativeLanguage={resolveNativeLanguage(config)}
+          savedPhrases={savedPhrases}
+          alreadyDoneToday={warmupDoneToday}
+          onTogglePhrasebookItem={handleTogglePhrasebookItem}
+          onComplete={() => {
+            setWarmupDoneToday(true);
+            handlePracticeComplete();
+          }}
+          onClose={() => setShowWarmupModal(false)}
+        />
       )}
 
       {/* Buy Me a Coffee Support Modal */}
