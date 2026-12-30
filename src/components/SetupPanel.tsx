@@ -57,6 +57,7 @@ interface SetupPanelProps {
   onOpenOfflineInterview: () => void;
   onOpenSoundDrills: () => void;
   onOpenPhraseUpgrades: () => void;
+  onOpenShadowing: () => void;
   onOpenWarmup: () => void;
   warmupDoneToday: boolean;
   onPreviewSample: () => void;
@@ -107,6 +108,7 @@ export function SetupPanel({
   onOpenOfflineInterview,
   onOpenSoundDrills,
   onOpenPhraseUpgrades,
+  onOpenShadowing,
   onOpenWarmup,
   warmupDoneToday,
   onPreviewSample,
@@ -732,26 +734,52 @@ export function SetupPanel({
           <button
             type="button"
             onClick={onOpenPhraseUpgrades}
-            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left sm:col-span-2 sm:flex-row sm:items-center sm:justify-between"
+            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
           >
-            <div className="flex items-start gap-3 sm:items-center">
-              <div className="shrink-0 rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+            <div className="flex w-full items-center justify-between">
+              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
                 <MessageSquareQuote className="h-5 w-5" />
               </div>
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-1.5 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                  Native Upgrades
-                  <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
-                </div>
-                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  Swap Filipino-English habits for natural global phrases
-                  (self-practice · no AI score).
-                </p>
-              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                Offline · 18 Cards
+              </span>
             </div>
-            <span className="shrink-0 rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-              Offline · 18 Cards
-            </span>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                Native Upgrades
+                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                Swap Filipino-English habits for natural global phrases
+                (self-practice · no AI score).
+              </p>
+            </div>
+          </button>
+
+          {/* Shadowing Studio */}
+          <button
+            type="button"
+            onClick={onOpenShadowing}
+            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+          >
+            <div className="flex w-full items-center justify-between">
+              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <Headphones className="h-5 w-5" />
+              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                Offline · 3 Dialogues
+              </span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                Shadowing Studio
+                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                Listen to natural native rhythm, echo each line, and compare
+                your voice (self-practice · no AI score).
+              </p>
+            </div>
           </button>
         </div>
       </section>

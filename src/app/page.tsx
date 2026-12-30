@@ -22,6 +22,7 @@ import { OfflineInterviewStage } from "@/components/OfflineInterviewStage";
 import { PhraseUpgradesStage } from "@/components/PhraseUpgradesStage";
 import { PhrasebookDrawer } from "@/components/PhrasebookDrawer";
 import { SetupPanel } from "@/components/SetupPanel";
+import { ShadowingStage } from "@/components/ShadowingStage";
 import { SoundDrillsStage } from "@/components/SoundDrillsStage";
 import { SupportModal } from "@/components/SupportModal";
 import { TeleprompterStage } from "@/components/TeleprompterStage";
@@ -142,6 +143,26 @@ export default function HomePage() {
       .catch(() => {});
   }, []);
 
+  const reloadLocalData = useCallback(() => {
+    try {
+      setStreak(loadStreak());
+      setPhrasebook(loadPhrasebook());
+      setWarmupDoneToday(isWarmupDoneToday());
+      setHasConsented(
+        localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted_v1"
+      );
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SavedSession[];
+        if (Array.isArray(parsed)) setSessions(parsed);
+      } else {
+        setSessions([]);
+      }
+    } catch {
+      // ignore invalid storage
+    }
+  }, []);
+
   useEffect(() => {
     setTheme(
       document.documentElement.classList.contains("dark") ? "dark" : "light"
@@ -163,28 +184,13 @@ export default function HomePage() {
       .catch(() => setApiConfigured(null));
 
     refreshLimits();
-
-    try {
-      setStreak(loadStreak());
-      setPhrasebook(loadPhrasebook());
-      setWarmupDoneToday(isWarmupDoneToday());
-      setHasConsented(
-        localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted_v1"
-      );
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as SavedSession[];
-        if (Array.isArray(parsed)) setSessions(parsed);
-      }
-    } catch {
-      // ignore invalid storage
-    }
+    reloadLocalData();
 
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, []);
+  }, [refreshLimits, reloadLocalData]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -532,7 +538,7 @@ export default function HomePage() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
             >
               <History className="h-3.5 w-3.5 text-[#0B162C]/75 dark:text-slate-300" />
-              <span className="hidden sm:inline">History</span>
+              <span className="hidden sm:inline">Progress</span>
               {sessions.length > 0 && (
                 <span className="rounded-full bg-[#F2EFE7] px-1.5 py-0.5 text-[10px] font-bold text-[#0B162C] dark:bg-[#16233E] dark:text-[#D8BE82]">
                   {sessions.length}
@@ -589,6 +595,7 @@ export default function HomePage() {
             onOpenOfflineInterview={handleOpenOfflineInterview}
             onOpenSoundDrills={handleOpenSoundDrills}
             onOpenPhraseUpgrades={() => setView("phrase-upgrades")}
+            onOpenShadowing={() => setView("shadowing")}
             onOpenWarmup={() => setShowWarmupModal(true)}
             warmupDoneToday={warmupDoneToday}
             onPreviewSample={handlePreviewSample}
@@ -628,6 +635,24 @@ export default function HomePage() {
             }
             onBack={() => setView("setup")}
             onPracticeComplete={handlePracticeComplete}
+          />
+        )}
+
+        {view === "shadowing" && (
+          <ShadowingStage
+            nativeLanguage={resolveNativeLanguage(config)}
+            savedPhrases={savedPhrases}
+            onChangeNativeLanguage={(lang: NativeLanguageId) =>
+              setConfig((prev) => ({
+                ...prev,
+                nativeLanguage: lang,
+                cebuanoCoaching: true,
+              }))
+            }
+            onBack={() => setView("setup")}
+            onPracticeComplete={handlePracticeComplete}
+            onTogglePhrasebookItem={handleTogglePhrasebookItem}
+            onOpenPhrasebook={() => setShowPhrasebook(true)}
           />
         )}
 
@@ -854,10 +879,14 @@ export default function HomePage() {
         />
       )}
 
-      {/* Saved History Drawer */}
+      {/* Saved History & Progress Drawer */}
       {showHistory && (
         <HistoryList
           sessions={sessions}
+          streak={streak}
+          phrasebookCount={phrasebook.length}
+          warmupDoneToday={warmupDoneToday}
+          onImportSuccess={reloadLocalData}
           onSelect={handleSelectHistory}
           onClearAll={() => persistSessions([])}
           onClose={() => setShowHistory(false)}

@@ -87,6 +87,7 @@ export interface StreakData {
   bestStreak: number;
   lastPracticeDate: string | null;
   totalSessions: number;
+  activeDates?: string[];
 }
 
 export interface TranscriptEntry {
@@ -156,4 +157,5 @@ export type AppView =
   | "teleprompter"
   | "offline-interview"
   | "sound-drills"
-  | "phrase-upgrades";
+  | "phrase-upgrades"
+  | "shadowing";

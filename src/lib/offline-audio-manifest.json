@@ -82,5 +82,10 @@
       },
       "sentence": "/audio/drills/word-endings/sentence.wav"
     }
-  }
+  },
+  "upgrades": {
+    "for-a-while": "/audio/upgrades/for-a-while.wav",
+    "revert-back": "/audio/upgrades/revert-back.wav"
+  },
+  "shadowing": {}
 }

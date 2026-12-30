@@ -1,4 +1,4 @@
-const CACHE_NAME = "talk2me-offline-v3";
+const CACHE_NAME = "talk2me-offline-v4";
 const PRECACHE_URLS = [
   "/",
   "/terms",

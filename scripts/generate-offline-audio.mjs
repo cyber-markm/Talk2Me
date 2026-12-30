@@ -13,6 +13,66 @@ const ENV_PATH = path.join(ROOT, ".env.local");
 const TARGET_SAMPLE_RATE = 16000;
 const MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
 
+const UPGRADE_CLIPS = [
+  { id: "revert-back", text: "I'll follow up with you as soon as I have an update." },
+  { id: "for-a-while", text: "Just a moment, please — I'll check that for you." },
+  { id: "fill-up-form", text: "Please fill out the form when you get a chance." },
+  { id: "same-concern", text: "I completely understand where you're coming from." },
+  { id: "repeat-again", text: "Could you say that one more time, please?" },
+  { id: "do-the-needful", text: "Could you take care of the next step when you can?" },
+  { id: "note-on-that", text: "Got it, thanks for the heads-up!" },
+  { id: "can-i-ask-question", text: "Quick question before we move on." },
+  { id: "mute-unmute", text: "I think you're on mute!" },
+  { id: "no-more-questions", text: "Nothing else from my side — thanks, everyone!" },
+  { id: "open-close-lights", text: "Turn on the lights. Turn off the fan." },
+  { id: "avail-promo", text: "I'd like to use the discount and take advantage of that offer." },
+  { id: "where-do-you-stay", text: "Where do you live?" },
+  { id: "take-dinner", text: "Have you had lunch yet?" },
+  { id: "graduated-last", text: "I graduated in 2022." },
+  { id: "coped-up", text: "I handled the pressure well and kept everything on track." },
+  { id: "handle-stress", text: "I sometimes spend too long double-checking, so I use time limits to stay fast." },
+  { id: "story-ending", text: "What I learned from that experience was how much early communication matters." },
+];
+
+const SHADOWING_CLIPS = [
+  {
+    id: "interview-intro",
+    voice: "Sulafat",
+    languageCode: "en-US",
+    style: "warm, confident, natural American job candidate on a video interview",
+    lines: [
+      "Thanks so much for having me today — I'm really excited to learn more about this role.",
+      "Over the past three years, I've been supporting international clients across email, chat, and live calls.",
+      "What I enjoy most is turning a stressful issue into a calm, clear solution.",
+      "I'd love to bring that same reliability and care to your team here.",
+    ],
+  },
+  {
+    id: "csr-escalation",
+    voice: "Aoede",
+    languageCode: "en-GB",
+    style: "calm, reassuring, genuine Southern British customer support lead",
+    lines: [
+      "I'm really sorry about the delay — I completely understand how frustrating that must be.",
+      "Just a moment while I pull up your order details and see what happened.",
+      "Here's what I can do straight away: I'll send a replacement with express shipping at no cost.",
+      "I'll also follow up by email later today just to make sure everything is sorted.",
+    ],
+  },
+  {
+    id: "remote-standup",
+    voice: "Sulafat",
+    languageCode: "en-US",
+    style: "bright, clear, relaxed American remote teammate on a morning Zoom stand-up",
+    lines: [
+      "Morning, everyone! Here's a quick update from my side before we jump into blockers.",
+      "Yesterday I wrapped up the client onboarding guide and shared the draft for review.",
+      "Today I'm focusing on the feedback fixes and getting the final checklist ready for launch.",
+      "No blockers on my end — I'll pass it over to the next person. Thanks!",
+    ],
+  },
+];
+
 const DRILL_DECKS = [
   {
     id: "p-vs-f",
@@ -360,7 +420,7 @@ function splitBySilence(samples, sampleRate, expectedCount) {
 }
 
 function buildManifest() {
-  const manifest = { accents: {}, drills: {} };
+  const manifest = { accents: {}, drills: {}, upgrades: {}, shadowing: {} };
 
   const accentsDir = path.join(AUDIO_DIR, "accents");
   if (fs.existsSync(accentsDir)) {
@@ -392,6 +452,37 @@ function buildManifest() {
       }
       if (entry.sentence || Object.keys(entry.words).length > 0) {
         manifest.drills[deckId] = entry;
+      }
+    }
+  }
+
+  const upgradesDir = path.join(AUDIO_DIR, "upgrades");
+  if (fs.existsSync(upgradesDir)) {
+    for (const file of fs.readdirSync(upgradesDir).sort()) {
+      if (!file.endsWith(".wav")) continue;
+      const full = path.join(upgradesDir, file);
+      if (fileReady(full)) {
+        manifest.upgrades[file.slice(0, -4)] = `/audio/upgrades/${file}`;
+      }
+    }
+  }
+
+  const shadowingDir = path.join(AUDIO_DIR, "shadowing");
+  if (fs.existsSync(shadowingDir)) {
+    for (const dialogueId of fs.readdirSync(shadowingDir).sort()) {
+      const dDir = path.join(shadowingDir, dialogueId);
+      if (!fs.statSync(dDir).isDirectory()) continue;
+      const entry = {};
+      for (const file of fs.readdirSync(dDir).sort()) {
+        const match = /^line-(\d+)\.wav$/.exec(file);
+        if (!match) continue;
+        const full = path.join(dDir, file);
+        if (fileReady(full)) {
+          entry[match[1]] = `/audio/shadowing/${dialogueId}/${file}`;
+        }
+      }
+      if (Object.keys(entry).length > 0) {
+        manifest.shadowing[dialogueId] = entry;
       }
     }
   }
@@ -435,50 +526,94 @@ async function main() {
   });
 
   const exhaustedModels = new Set();
+  const callTimestamps = new Map();
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function paceForModel(model) {
+    const now = Date.now();
+    const recent = (callTimestamps.get(model) ?? []).filter(
+      (ts) => now - ts < 62_000
+    );
+    if (recent.length >= 4) {
+      const waitMs = Math.max(1000, recent[0] + 62_000 - now);
+      console.log(`  [pace] waiting ${(waitMs / 1000).toFixed(0)}s for ${model} RPM window...`);
+      await sleep(waitMs);
+      const after = Date.now();
+      callTimestamps.set(
+        model,
+        recent.filter((ts) => after - ts < 62_000)
+      );
+    } else {
+      callTimestamps.set(model, recent);
+    }
+  }
 
   async function synthesize(text, style, voice, languageCode) {
     for (const model of MODELS) {
       if (exhaustedModels.has(model)) continue;
-      try {
-        const interaction = await ai.interactions.create(
-          {
-            model,
-            store: false,
-            input: [
-              {
-                type: "user_input",
-                content: [
-                  {
-                    type: "text",
-                    text,
-                    annotations: [
-                      {
-                        type: "speech_metadata",
-                        style,
-                      },
-                    ],
-                  },
-                ],
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await paceForModel(model);
+        const list = callTimestamps.get(model) ?? [];
+        list.push(Date.now());
+        callTimestamps.set(model, list);
+        try {
+          const interaction = await ai.interactions.create(
+            {
+              model,
+              store: false,
+              input: [
+                {
+                  type: "user_input",
+                  content: [
+                    {
+                      type: "text",
+                      text,
+                      annotations: [
+                        {
+                          type: "speech_metadata",
+                          style,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+              response_format: { type: "audio" },
+              generation_config: {
+                speech_config: [{ voice, language: languageCode }],
               },
-            ],
-            response_format: { type: "audio" },
-            generation_config: {
-              speech_config: [{ voice, language: languageCode }],
+              api_version: "v1beta",
             },
-            api_version: "v1beta",
-          },
-          { maxRetries: 0, timeout_ms: 30000 }
-        );
-        const audioData = interaction.output_audio?.data;
-        if (!audioData) {
-          throw new Error(`${model} returned empty audio`);
+            { maxRetries: 0, timeout_ms: 30000 }
+          );
+          const audioData = interaction.output_audio?.data;
+          if (!audioData) {
+            throw new Error(`${model} returned empty audio`);
+          }
+          return { model, buffer: Buffer.from(audioData, "base64") };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          const lower = msg.toLowerCase();
+          const is429 = msg.includes("429") || lower.includes("rate limit");
+          const isDaily = lower.includes("per day");
+          if (isDaily) {
+            exhaustedModels.add(model);
+            console.warn(`  [daily limit ${model}] exhausted for today.`);
+            break;
+          }
+          if (is429 && attempt === 0) {
+            console.warn(`  [rpm limit ${model}] waiting 62s and retrying once...`);
+            await sleep(62_000);
+            continue;
+          }
+          if (is429) {
+            exhaustedModels.add(model);
+          }
+          console.warn(
+            `  [skip ${model}] ${is429 ? "429 rate limit" : msg.slice(0, 140)}`
+          );
+          break;
         }
-        return { model, buffer: Buffer.from(audioData, "base64") };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const is429 = msg.includes("429") || msg.toLowerCase().includes("rate limit");
-        if (is429) exhaustedModels.add(model);
-        console.warn(`  [skip ${model}] ${is429 ? "429 rate limit" : msg.slice(0, 140)}`);
       }
     }
     return null;
@@ -603,6 +738,68 @@ async function main() {
     }
   }
 
+  // 4. 18 Native Upgrades (1 call per batch of 6? No — separate clips so pauses/punctuation stay crisp, or batched cleanly by silence)
+  console.log("=== 4/5 Native Upgrades ===");
+  const missingUpgrades = UPGRADE_CLIPS.filter(
+    (u) => !fileReady(path.join(AUDIO_DIR, "upgrades", `${u.id}.wav`))
+  );
+  if (missingUpgrades.length === 0) {
+    console.log("  [cached] All 18 native upgrade clips already exist.");
+  } else {
+    for (const u of missingUpgrades) {
+      if (exhaustedModels.size >= MODELS.length) {
+        console.log("  [stop] All TTS models exhausted.");
+        break;
+      }
+      const outPath = path.join(AUDIO_DIR, "upgrades", `${u.id}.wav`);
+      console.log(`  [gen] upgrades/${u.id}.wav`);
+      const result = await synthesize(
+        u.text,
+        "warm, relaxed, natural American English speaking coach delivering an everyday phrase clearly and smoothly",
+        "Sulafat",
+        "en-US"
+      );
+      callsMade++;
+      if (result) {
+        const bytes = writeCompactWav(outPath, result.buffer);
+        console.log(`    saved (${result.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+      }
+    }
+  }
+
+  // 5. 12 Shadowing Studio lines (3 dialogues x 4 lines)
+  console.log("=== 5/5 Shadowing Studio ===");
+  for (const dialogue of SHADOWING_CLIPS) {
+    for (let idx = 0; idx < dialogue.lines.length; idx++) {
+      const outPath = path.join(
+        AUDIO_DIR,
+        "shadowing",
+        dialogue.id,
+        `line-${idx}.wav`
+      );
+      if (fileReady(outPath)) {
+        console.log(`  [cached] shadowing/${dialogue.id}/line-${idx}.wav`);
+        continue;
+      }
+      if (exhaustedModels.size >= MODELS.length) {
+        console.log("  [stop] All TTS models exhausted.");
+        break;
+      }
+      console.log(`  [gen] shadowing/${dialogue.id}/line-${idx}.wav`);
+      const result = await synthesize(
+        dialogue.lines[idx],
+        dialogue.style,
+        dialogue.voice,
+        dialogue.languageCode
+      );
+      callsMade++;
+      if (result) {
+        const bytes = writeCompactWav(outPath, result.buffer);
+        console.log(`    saved (${result.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+      }
+    }
+  }
+
   const manifest = buildManifest();
   const stats = computeDirStats(AUDIO_DIR);
   const wordCount = Object.values(manifest.drills).reduce(
@@ -611,12 +808,19 @@ async function main() {
   );
   const sentenceCount = Object.values(manifest.drills).filter((d) => d.sentence).length;
   const accentCount = Object.keys(manifest.accents).length;
+  const upgradeCount = Object.keys(manifest.upgrades ?? {}).length;
+  const shadowingCount = Object.values(manifest.shadowing ?? {}).reduce(
+    (sum, d) => sum + Object.keys(d).length,
+    0
+  );
 
   console.log("=== Summary ===");
   console.log(`  API calls made: ${callsMade}`);
   console.log(`  Sentences: ${sentenceCount}/5`);
   console.log(`  Words: ${wordCount}/50`);
   console.log(`  Accents: ${accentCount}/5`);
+  console.log(`  Upgrades: ${upgradeCount}/18`);
+  console.log(`  Shadowing lines: ${shadowingCount}/12`);
   console.log(
     `  Total files: ${stats.count} (${(stats.totalBytes / 1024 / 1024).toFixed(2)} MB)`
   );

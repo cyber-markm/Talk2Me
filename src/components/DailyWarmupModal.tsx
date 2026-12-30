@@ -25,6 +25,10 @@ const OFFLINE_DRILLS: Record<
   { sentence?: string; words?: Record<string, string> }
 > = offlineAudioManifest.drills ?? {};
 
+const OFFLINE_UPGRADES: Record<string, string> =
+  (offlineAudioManifest as { upgrades?: Record<string, string> }).upgrades ??
+  {};
+
 interface DailyWarmupModalProps {
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
@@ -214,18 +218,52 @@ export function DailyWarmupModal({
       return;
     }
     stopAudio();
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try {
-      const u = new SpeechSynthesisUtterance(upgrade.sayThis);
-      u.lang = "en-US";
-      u.rate = 0.94;
-      u.onend = () => setSpeakingUpgrade(false);
-      u.onerror = () => setSpeakingUpgrade(false);
+    const seq = seqRef.current;
+
+    const fallbackSpeak = () => {
+      if (seq !== seqRef.current) return;
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        setSpeakingUpgrade(false);
+        return;
+      }
+      try {
+        const u = new SpeechSynthesisUtterance(upgrade.sayThis);
+        u.lang = "en-US";
+        u.rate = 0.94;
+        u.onend = () => {
+          if (seq === seqRef.current) setSpeakingUpgrade(false);
+        };
+        u.onerror = () => {
+          if (seq === seqRef.current) setSpeakingUpgrade(false);
+        };
+        setSpeakingUpgrade(true);
+        window.speechSynthesis.speak(u);
+      } catch {
+        setSpeakingUpgrade(false);
+      }
+    };
+
+    const staticUrl = OFFLINE_UPGRADES[upgrade.id];
+    if (staticUrl) {
+      if (!audioRef.current) {
+        const el = new Audio();
+        el.preload = "auto";
+        el.setAttribute("playsinline", "");
+        audioRef.current = el;
+      }
+      const el = audioRef.current;
+      el.onended = () => {
+        if (seq === seqRef.current) setSpeakingUpgrade(false);
+      };
+      el.onerror = fallbackSpeak;
+      el.playbackRate = 1.0;
+      el.src = staticUrl;
       setSpeakingUpgrade(true);
-      window.speechSynthesis.speak(u);
-    } catch {
-      setSpeakingUpgrade(false);
+      void el.play().catch(fallbackSpeak);
+      return;
     }
+
+    fallbackSpeak();
   };
 
   const handleFinish = () => {

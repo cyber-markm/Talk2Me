@@ -29,6 +29,7 @@ export const EMPTY_STREAK: StreakData = {
   bestStreak: 0,
   lastPracticeDate: null,
   totalSessions: 0,
+  activeDates: [],
 };
 
 export function loadStreak(): StreakData {
@@ -44,11 +45,17 @@ export function loadStreak(): StreakData {
         ? parsed.lastPracticeDate
         : null;
     const alive = last === today || last === yesterday;
+    const rawDates = Array.isArray(parsed.activeDates)
+      ? parsed.activeDates.filter((d): d is string => typeof d === "string")
+      : [];
+    const activeDates =
+      rawDates.length > 0 ? rawDates.slice(-30) : last ? [last] : [];
     return {
       currentStreak: alive ? Math.max(0, Number(parsed.currentStreak) || 0) : 0,
       bestStreak: Math.max(0, Number(parsed.bestStreak) || 0),
       lastPracticeDate: last,
       totalSessions: Math.max(0, Number(parsed.totalSessions) || 0),
+      activeDates,
     };
   } catch {
     return EMPTY_STREAK;
@@ -69,11 +76,16 @@ export function recordPracticeToday(): StreakData {
     nextStreak = 1;
   }
 
+  const dateSet = new Set(current.activeDates ?? []);
+  dateSet.add(today);
+  const activeDates = Array.from(dateSet).sort().slice(-30);
+
   const next: StreakData = {
     currentStreak: nextStreak,
     bestStreak: Math.max(current.bestStreak, nextStreak),
     lastPracticeDate: today,
     totalSessions: current.totalSessions + 1,
+    activeDates,
   };
 
   try {
@@ -249,4 +261,144 @@ export function markWarmupDoneToday(): void {
   } catch {
     // ignore storage errors
   }
+}
+
+const SESSIONS_KEY = "talk2me_sessions_v1";
+
+export function exportUserBackup(): string {
+  let sessions: unknown[] = [];
+  let warmupDate: string | null = null;
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem(SESSIONS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) sessions = parsed;
+      }
+      warmupDate = localStorage.getItem(WARMUP_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  return JSON.stringify(
+    {
+      app: "Talk2Me",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        streak: loadStreak(),
+        phrasebook: loadPhrasebook(),
+        sessions,
+        customScripts: loadCustomScripts(),
+        warmupDate,
+      },
+    },
+    null,
+    2
+  );
+}
+
+export function importUserBackup(rawJson: string): {
+  ok: boolean;
+  error?: string;
+  summary?: string;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: "That file isn't valid JSON." };
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    return { ok: false, error: "Invalid backup file format." };
+  }
+
+  const obj = parsed as {
+    app?: unknown;
+    version?: unknown;
+    data?: Record<string, unknown>;
+  };
+
+  if (obj.app !== "Talk2Me" || obj.version !== 1 || !obj.data || typeof obj.data !== "object") {
+    return {
+      ok: false,
+      error: "Please select a Talk2Me backup (.json) file.",
+    };
+  }
+
+  const data = obj.data;
+  let restoredSessions = 0;
+  let restoredPhrases = 0;
+  let restoredStreak = 0;
+
+  try {
+    if (data.streak && typeof data.streak === "object") {
+      const s = data.streak as Partial<StreakData>;
+      const cleanStreak: StreakData = {
+        currentStreak: Math.max(0, Number(s.currentStreak) || 0),
+        bestStreak: Math.max(0, Number(s.bestStreak) || 0),
+        lastPracticeDate:
+          typeof s.lastPracticeDate === "string" ? s.lastPracticeDate : null,
+        totalSessions: Math.max(0, Number(s.totalSessions) || 0),
+        activeDates: Array.isArray(s.activeDates)
+          ? s.activeDates
+              .filter((d): d is string => typeof d === "string")
+              .slice(-30)
+          : [],
+      };
+      localStorage.setItem(STREAK_KEY, JSON.stringify(cleanStreak));
+      restoredStreak = cleanStreak.currentStreak;
+    }
+
+    if (Array.isArray(data.phrasebook)) {
+      const cleanPb = data.phrasebook
+        .filter(
+          (item): item is PhrasebookItem =>
+            Boolean(item) &&
+            typeof item === "object" &&
+            typeof (item as PhrasebookItem).id === "string" &&
+            !(item as PhrasebookItem).id.startsWith("starter-") &&
+            typeof (item as PhrasebookItem).phrase === "string"
+        )
+        .slice(0, MAX_PHRASES);
+      localStorage.setItem(PHRASEBOOK_KEY, JSON.stringify(cleanPb));
+      restoredPhrases = cleanPb.length;
+    }
+
+    if (Array.isArray(data.sessions)) {
+      const cleanSessions = data.sessions.slice(0, 30);
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(cleanSessions));
+      restoredSessions = cleanSessions.length;
+    }
+
+    if (Array.isArray(data.customScripts)) {
+      const cleanScripts = data.customScripts
+        .filter(
+          (item): item is SavedTeleprompterScript =>
+            Boolean(item) &&
+            typeof item === "object" &&
+            typeof (item as SavedTeleprompterScript).id === "string" &&
+            typeof (item as SavedTeleprompterScript).title === "string" &&
+            typeof (item as SavedTeleprompterScript).script === "string"
+        )
+        .slice(0, MAX_CUSTOM_SCRIPTS);
+      localStorage.setItem(CUSTOM_SCRIPTS_KEY, JSON.stringify(cleanScripts));
+    }
+
+    if (typeof data.warmupDate === "string") {
+      localStorage.setItem(WARMUP_KEY, data.warmupDate);
+    }
+  } catch {
+    return {
+      ok: false,
+      error: "Could not save backup data on this device.",
+    };
+  }
+
+  return {
+    ok: true,
+    summary: `Restored ${restoredSessions} session${restoredSessions === 1 ? "" : "s"}, ${restoredPhrases} phrase${restoredPhrases === 1 ? "" : "s"}, and a ${restoredStreak}-day streak.`,
+  };
 }

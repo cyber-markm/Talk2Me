@@ -11,10 +11,24 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://talk2me-self.vercel.app"),
   title: "Talk2Me — Accent Practice, Interviews & Teleprompter Studio",
   description:
     "Practice speaking English out loud with native accents, AI mock interviews, and scrolling TV & airline teleprompter scripts.",
   manifest: "/manifest.json",
+  openGraph: {
+    title: "Talk2Me — English Speaking Practice",
+    description:
+      "Practice speaking English out loud with native accents, mock interviews, teleprompter scripts, and 100% offline drills.",
+    siteName: "Talk2Me",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Talk2Me — English Speaking Practice",
+    description:
+      "Practice speaking English out loud with native accents, mock interviews, teleprompter scripts, and 100% offline drills.",
+  },
   icons: {
     icon: [
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
