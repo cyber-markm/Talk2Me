@@ -236,41 +236,56 @@ ${scriptText}
 
 Listen to the attached audio take and return your structured coaching scorecard.`;
 
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const interaction = await ai.interactions.create({
-      model: "gemini-helium",
-      store: false,
-      system_instruction: systemInstruction,
-      input: [
-        { type: "text", text: prompt },
+  const ai = new GoogleGenAI({ apiKey });
+  const models = ["gemini-helium", "gemini-3.5-flash-lite"] as const;
+  let lastErr: unknown = null;
+
+  for (const model of models) {
+    try {
+      const interaction = await ai.interactions.create(
         {
-          type: "audio",
-          data: audioBase64,
-          mime_type: normalizedMime,
+          model,
+          store: false,
+          system_instruction: systemInstruction,
+          input: [
+            { type: "text", text: prompt },
+            {
+              type: "audio",
+              data: audioBase64,
+              mime_type: normalizedMime,
+            },
+          ],
+          generation_config: { thinking_level: "minimal" },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: TELEPROMPTER_FEEDBACK_SCHEMA,
+          },
         },
-      ],
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: TELEPROMPTER_FEEDBACK_SCHEMA,
-      },
-    });
+        { maxRetries: 0, timeout_ms: 20000 }
+      );
 
-    const rawText = interaction.output_text;
-    if (!rawText) {
-      throw new Error("Empty delivery scorecard response from Gemini.");
+      const rawText = interaction.output_text;
+      if (!rawText) {
+        throw new Error(`Empty delivery scorecard response from ${model}.`);
+      }
+
+      const parsed = JSON.parse(rawText) as TeleprompterFeedback;
+      return NextResponse.json({ feedback: parsed });
+    } catch (err) {
+      lastErr = err;
+      console.warn(
+        `[Talk2Me] Teleprompter audio scoring failed on ${model}:`,
+        err instanceof Error ? err.message : err
+      );
     }
-
-    const parsed = JSON.parse(rawText) as TeleprompterFeedback;
-    return NextResponse.json({ feedback: parsed });
-  } catch (err) {
-    console.error("[Talk2Me] Teleprompter audio scoring failed:", err);
-    return NextResponse.json(
-      {
-        error: "Could not check this recording right now. Please try again.",
-      },
-      { status: 500 }
-    );
   }
+
+  console.error("[Talk2Me] Teleprompter audio scoring failed on all models:", lastErr);
+  return NextResponse.json(
+    {
+      error: "Could not check this recording right now. Please try again.",
+    },
+    { status: 500 }
+  );
 }

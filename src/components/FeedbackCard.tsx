@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Award,
   Bookmark,
   BookmarkCheck,
   Check,
@@ -16,7 +17,6 @@ import {
   MessageSquareQuote,
   RotateCcw,
   Share2,
-  Sparkles,
   Target,
   Volume2,
 } from "lucide-react";
@@ -396,7 +396,7 @@ export function FeedbackCard({
             </div>
             <div className="space-y-2 text-center sm:text-left">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
-                <Sparkles className="h-3.5 w-3.5" />
+                <Award className="h-3.5 w-3.5" />
                 {config.mode === "interview"
                   ? "Interview Scorecard"
                   : "Speaking Confidence Report"}

@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Edit3,
+  Lightbulb,
   Loader2,
   Mic,
   MicOff,
@@ -15,7 +16,6 @@ import {
   Play,
   RotateCcw,
   Share2,
-  Sparkles,
   Square,
   Sun,
   Target,
@@ -853,7 +853,7 @@ export function TeleprompterStage({
 
         {/* Delivery cue */}
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-3.5 py-2.5 text-xs text-[#6B5016] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/10 dark:text-[#E2CB92] sm:text-sm">
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
+          <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
           <div>
             <span className="font-semibold">{title}:</span> {deliveryCue}
           </div>

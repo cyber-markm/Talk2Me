@@ -235,8 +235,8 @@ export default function HomePage() {
     setActiveFeedback(null);
     setActiveTeleprompterMeta(undefined);
     setView("call");
-    void live.startSession(dailyConfig);
-  }, [config, hasConsented, live]);
+    void live.startSession(dailyConfig).then(() => refreshLimits());
+  }, [config, hasConsented, live, refreshLimits]);
 
   const handleOpenTeleprompter = useCallback(() => {
     if (!hasConsented) {

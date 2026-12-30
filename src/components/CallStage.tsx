@@ -6,11 +6,11 @@ import {
   CaptionsOff,
   HelpCircle,
   Loader2,
+  MessageSquare,
   Mic,
   MicOff,
   PhoneOff,
   Rewind,
-  Sparkles,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
 import { getScenarioByConfig } from "@/lib/scenarios";
@@ -211,7 +211,8 @@ export function CallStage({
             {statusText}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Aim for 3–5 minutes for your best scorecard (10 min max per call).
+            Speak for 2–5 min, then tap End &amp; See Feedback for your 0–100
+            score (10 min max).
           </p>
         </div>
 
@@ -299,7 +300,7 @@ export function CallStage({
             }
             className="inline-flex items-center gap-1.5 rounded-full border border-[#E2DCD0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] disabled:opacity-40 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+            <MessageSquare className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
             Simpler words
           </button>
         </div>

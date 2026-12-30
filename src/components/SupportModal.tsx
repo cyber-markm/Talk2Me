@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Heart, Sparkles, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Heart, X } from "lucide-react";
 import { SUPPORT_CONFIG } from "@/lib/support";
 
 interface SupportModalProps {
@@ -36,7 +36,7 @@ export function SupportModal({ onClose }: SupportModalProps) {
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/12 dark:text-[#E2CB92] dark:ring-[#C9A962]/25">
-              <Sparkles className="h-3.5 w-3.5" />
+              <Heart className="h-3.5 w-3.5" />
               Support the Creator
             </div>
             <h2 className="text-xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">

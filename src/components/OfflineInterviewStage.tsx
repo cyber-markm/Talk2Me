@@ -279,8 +279,8 @@ export function OfflineInterviewStage({
             </span>
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
-            Answer real questions out loud, record your voice, and listen back
-            — no internet needed.
+            Self-practice mode (no AI score) — answer real questions out loud,
+            record your voice, and listen back with zero internet.
           </p>
         </div>
 

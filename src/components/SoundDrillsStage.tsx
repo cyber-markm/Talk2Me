@@ -592,10 +592,10 @@ export function SoundDrillsStage({
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
               {hasOfflineDeckAudio
-                ? "Instant natural voice audio bundled on your device — works 100% offline with zero wait."
+                ? "Instant natural voice audio on your device — self-practice mode (no AI score), works 100% offline."
                 : usingNaturalVoice
-                  ? `Natural ${accent.shortLabel} coach audio for tricky English sounds — with offline fallback anytime.`
-                  : "Short \u201cRepeat After Me\u201d drills for tricky English sounds — works anytime without internet."}
+                  ? `Self-practice mode (no AI score) — natural ${accent.shortLabel} coach audio with offline fallback anytime.`
+                  : "Self-practice mode (no AI score) — short \u201cRepeat After Me\u201d drills anytime without internet."}
             </p>
           </div>
           {completedDecks.length > 0 && (

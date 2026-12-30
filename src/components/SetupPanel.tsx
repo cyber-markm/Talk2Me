@@ -17,7 +17,6 @@ import {
   MessageCircle,
   Mic,
   Search,
-  Sparkles,
   Square,
   Tv,
   Volume2,
@@ -405,7 +404,7 @@ export function SetupPanel({
           onClick={isOnline ? onStartDailyChallenge : onOpenOfflineInterview}
           className="gold-shimmer inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-4 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
         >
-          <Sparkles className="h-3.5 w-3.5" />
+          <Mic className="h-3.5 w-3.5" />
           {isOnline ? "Today's 3-Min Practice" : "Offline Interview"}
         </button>
       </div>
@@ -525,7 +524,7 @@ export function SetupPanel({
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Practice everyday chats, travel, work calls, and customer
-                service (~3–5 min voice session).
+                service (~3–5 min · 0–100 scorecard).
               </p>
             </div>
           </button>
@@ -553,7 +552,7 @@ export function SetupPanel({
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Practice real interview questions with an AI recruiter or hiring
-                manager (~3–5 min voice session).
+                manager (~3–5 min · 0–100 scorecard).
               </p>
             </div>
           </button>
@@ -604,7 +603,7 @@ export function SetupPanel({
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Master tricky P/F, B/V, TH, and vowel sounds for Bisaya &amp;
-                Tagalog speakers.
+                Tagalog speakers (self-practice · no AI score).
               </p>
             </div>
           </button>

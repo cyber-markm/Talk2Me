@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Lock, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
+import { Lock, Mic, ShieldCheck, UserCheck } from "lucide-react";
 
 interface ConsentModalProps {
   onAccept: () => void;
@@ -27,7 +27,7 @@ export function ConsentModal({ onAccept, onCancel }: ConsentModalProps) {
 
         <ul className="space-y-3 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
           <li className="flex items-start gap-3">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
+            <Mic className="mt-0.5 h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
             <span>
               <strong className="text-[#0B1324] dark:text-[#F4F2EC]">
                 AI Practice Only:

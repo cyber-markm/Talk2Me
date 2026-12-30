@@ -253,34 +253,49 @@ Duration: ${durationSeconds} seconds
 TRANSCRIPT:
 ${formattedTranscript}`;
 
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const interaction = await ai.interactions.create({
-      model: "gemini-helium",
-      store: false,
-      system_instruction: systemInstruction,
-      input: prompt,
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: FEEDBACK_JSON_SCHEMA,
-      },
-    });
+  const ai = new GoogleGenAI({ apiKey });
+  const models = ["gemini-helium", "gemini-3.5-flash-lite"] as const;
+  let lastErr: unknown = null;
 
-    const rawText = interaction.output_text;
-    if (!rawText) {
-      throw new Error("Empty feedback response from model.");
+  for (const model of models) {
+    try {
+      const interaction = await ai.interactions.create(
+        {
+          model,
+          store: false,
+          system_instruction: systemInstruction,
+          input: prompt,
+          generation_config: { thinking_level: "minimal" },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: FEEDBACK_JSON_SCHEMA,
+          },
+        },
+        { maxRetries: 0, timeout_ms: 14000 }
+      );
+
+      const rawText = interaction.output_text;
+      if (!rawText) {
+        throw new Error(`Empty feedback response from ${model}.`);
+      }
+
+      const parsed = JSON.parse(rawText) as FeedbackReport;
+      return NextResponse.json({ feedback: parsed });
+    } catch (err) {
+      lastErr = err;
+      console.warn(
+        `[Talk2Me] Feedback generation failed on ${model}:`,
+        err instanceof Error ? err.message : err
+      );
     }
-
-    const parsed = JSON.parse(rawText) as FeedbackReport;
-    return NextResponse.json({ feedback: parsed });
-  } catch (err) {
-    console.error("[Talk2Me] Feedback generation failed:", err);
-    return NextResponse.json(
-      {
-        error: "Could not generate feedback right now. Please try again soon.",
-      },
-      { status: 500 }
-    );
   }
+
+  console.error("[Talk2Me] Feedback generation failed on all models:", lastErr);
+  return NextResponse.json(
+    {
+      error: "Could not generate feedback right now. Please try again soon.",
+    },
+    { status: 500 }
+  );
 }
