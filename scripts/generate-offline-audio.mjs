@@ -419,6 +419,105 @@ function splitBySilence(samples, sampleRate, expectedCount) {
   return { slices: null, closest };
 }
 
+function splitSentencesBySilence(samples, sampleRate, expectedCount) {
+  const winSize = Math.max(1, Math.round(sampleRate * 0.02)); // 20 ms
+  const numWins = Math.floor(samples.length / winSize);
+  const rms = new Float32Array(numWins);
+  let maxRms = 0;
+
+  for (let w = 0; w < numWins; w++) {
+    let sumSq = 0;
+    const base = w * winSize;
+    for (let i = 0; i < winSize; i++) {
+      const s = samples[base + i];
+      sumSq += s * s;
+    }
+    const r = Math.sqrt(sumSq / winSize);
+    rms[w] = r;
+    if (r > maxRms) maxRms = r;
+  }
+
+  const ratios = [0.02, 0.03, 0.04, 0.015, 0.05];
+  const minGapsMs = [1200, 1000, 850, 720, 600];
+  const minSpeechMs = 450;
+  const minSliceSamples = Math.round(sampleRate * 0.55);
+  const padWins = Math.round(80 / 20); // 80 ms clean padding
+
+  let closest = null;
+
+  for (const ratio of ratios) {
+    const threshold = Math.max(130, maxRms * ratio);
+    for (const minGapMs of minGapsMs) {
+      const minGapWins = Math.ceil(minGapMs / 20);
+      const minSpeechWins = Math.ceil(minSpeechMs / 20);
+
+      const rawRuns = [];
+      let inSpeech = false;
+      let start = 0;
+      for (let w = 0; w < numWins; w++) {
+        if (rms[w] >= threshold) {
+          if (!inSpeech) {
+            inSpeech = true;
+            start = w;
+          }
+        } else if (inSpeech) {
+          rawRuns.push([start, w - 1]);
+          inSpeech = false;
+        }
+      }
+      if (inSpeech) rawRuns.push([start, numWins - 1]);
+
+      const merged = [];
+      for (const run of rawRuns) {
+        if (merged.length === 0) {
+          merged.push([...run]);
+        } else {
+          const prev = merged[merged.length - 1];
+          if (run[0] - prev[1] - 1 < minGapWins) {
+            prev[1] = run[1];
+          } else {
+            merged.push([...run]);
+          }
+        }
+      }
+
+      const filtered = merged.filter((r) => r[1] - r[0] + 1 >= minSpeechWins);
+      if (
+        closest === null ||
+        Math.abs(filtered.length - expectedCount) < Math.abs(closest - expectedCount)
+      ) {
+        closest = filtered.length;
+      }
+
+      if (filtered.length === expectedCount) {
+        const slices = filtered.map((run, idx) => {
+          const prevEnd = idx > 0 ? filtered[idx - 1][1] : 0;
+          const nextStart =
+            idx < filtered.length - 1 ? filtered[idx + 1][0] : numWins - 1;
+          const midLeft = idx > 0 ? Math.floor((prevEnd + run[0]) / 2) : 0;
+          const midRight =
+            idx < filtered.length - 1
+              ? Math.floor((run[1] + nextStart) / 2)
+              : numWins - 1;
+
+          const sWin = Math.max(midLeft, run[0] - padWins);
+          const eWin = Math.min(midRight, run[1] + padWins);
+          const sIdx = sWin * winSize;
+          const eIdx = Math.min(samples.length, (eWin + 1) * winSize);
+          return samples.slice(sIdx, eIdx);
+        });
+
+        const allValidLength = slices.every((s) => s.length >= minSliceSamples);
+        if (allValidLength) {
+          return { slices, ratio, minGapMs };
+        }
+      }
+    }
+  }
+
+  return { slices: null, closest };
+}
+
 function buildManifest() {
   const manifest = { accents: {}, drills: {}, upgrades: {}, shadowing: {} };
 
@@ -738,7 +837,7 @@ async function main() {
     }
   }
 
-  // 4. 18 Native Upgrades (1 call per batch of 6? No — separate clips so pauses/punctuation stay crisp, or batched cleanly by silence)
+  // 4. 18 Native Upgrades (batched 4 sentences per call -> ~4 calls for 16 clips)
   console.log("=== 4/5 Native Upgrades ===");
   const missingUpgrades = UPGRADE_CLIPS.filter(
     (u) => !fileReady(path.join(AUDIO_DIR, "upgrades", `${u.id}.wav`))
@@ -746,30 +845,79 @@ async function main() {
   if (missingUpgrades.length === 0) {
     console.log("  [cached] All 18 native upgrade clips already exist.");
   } else {
-    for (const u of missingUpgrades) {
+    const batchSize = 4;
+    for (let i = 0; i < missingUpgrades.length; i += batchSize) {
       if (exhaustedModels.size >= MODELS.length) {
         console.log("  [stop] All TTS models exhausted.");
         break;
       }
-      const outPath = path.join(AUDIO_DIR, "upgrades", `${u.id}.wav`);
-      console.log(`  [gen] upgrades/${u.id}.wav`);
-      const result = await synthesize(
-        u.text,
-        "warm, relaxed, natural American English speaking coach delivering an everyday phrase clearly and smoothly",
-        "Sulafat",
-        "en-US"
-      );
-      callsMade++;
-      if (result) {
-        const bytes = writeCompactWav(outPath, result.buffer);
-        console.log(`    saved (${result.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+      const batch = missingUpgrades.slice(i, i + batchSize);
+      const batchStyle =
+        "warm, relaxed, natural American English speaking coach reading distinct example sentences. Read each sentence naturally, then leave a FULL 2-second completely silent pause before the next sentence. Do not say numbers or extra words.";
+
+      if (batch.length > 1) {
+        const text = batch.map((u) => u.text).join("\n\n...\n\n...\n\n");
+        console.log(
+          `  [gen batch] upgrades (${batch.length}): ${batch.map((b) => b.id).join(", ")}`
+        );
+        const result = await synthesize(text, batchStyle, "Sulafat", "en-US");
+        callsMade++;
+        if (result) {
+          const parsed = parseWavPcm16(result.buffer);
+          const split = splitSentencesBySilence(
+            parsed.samples,
+            parsed.sampleRate,
+            batch.length
+          );
+          if (split.slices) {
+            let batchBytes = 0;
+            for (let j = 0; j < batch.length; j++) {
+              const outPath = path.join(AUDIO_DIR, "upgrades", `${batch[j].id}.wav`);
+              const trimmed = trimSilence(split.slices[j], parsed.sampleRate, 60);
+              const resampled = downsample(trimmed, parsed.sampleRate, TARGET_SAMPLE_RATE);
+              const wav = encodeWavPcm16(resampled.samples, resampled.sampleRate);
+              ensureDir(outPath);
+              fs.writeFileSync(outPath, wav);
+              batchBytes += wav.length;
+            }
+            console.log(
+              `    saved ${batch.length} upgrades (${result.model}, ratio=${split.ratio}, gap=${split.minGapMs}ms, ${(batchBytes / 1024).toFixed(1)} KB total)`
+            );
+            continue;
+          }
+          console.warn(
+            `    [split mismatch] expected ${batch.length} sentences, closest was ${split.closest} — falling back to individual calls.`
+          );
+        } else {
+          continue;
+        }
+      }
+
+      // Fallback: synthesize individually
+      for (const u of batch) {
+        if (exhaustedModels.size >= MODELS.length) break;
+        const outPath = path.join(AUDIO_DIR, "upgrades", `${u.id}.wav`);
+        if (fileReady(outPath)) continue;
+        console.log(`  [gen single] upgrades/${u.id}.wav`);
+        const single = await synthesize(
+          u.text,
+          "warm, relaxed, natural American English speaking coach delivering an everyday phrase clearly and smoothly",
+          "Sulafat",
+          "en-US"
+        );
+        callsMade++;
+        if (single) {
+          const bytes = writeCompactWav(outPath, single.buffer);
+          console.log(`    saved (${single.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+        }
       }
     }
   }
 
-  // 5. 12 Shadowing Studio lines (3 dialogues x 4 lines)
+  // 5. 12 Shadowing Studio lines (1 batched call per 4-line dialogue -> 3 calls total)
   console.log("=== 5/5 Shadowing Studio ===");
   for (const dialogue of SHADOWING_CLIPS) {
+    const missingIdx = [];
     for (let idx = 0; idx < dialogue.lines.length; idx++) {
       const outPath = path.join(
         AUDIO_DIR,
@@ -777,25 +925,87 @@ async function main() {
         dialogue.id,
         `line-${idx}.wav`
       );
-      if (fileReady(outPath)) {
-        console.log(`  [cached] shadowing/${dialogue.id}/line-${idx}.wav`);
+      if (!fileReady(outPath)) missingIdx.push(idx);
+    }
+
+    if (missingIdx.length === 0) {
+      console.log(`  [cached] shadowing/${dialogue.id} (all ${dialogue.lines.length} lines)`);
+      continue;
+    }
+    if (exhaustedModels.size >= MODELS.length) {
+      console.log("  [stop] All TTS models exhausted.");
+      break;
+    }
+
+    if (missingIdx.length === dialogue.lines.length && missingIdx.length > 1) {
+      const text = dialogue.lines.join("\n\n...\n\n...\n\n");
+      const batchStyle = `${dialogue.style}. Read each line naturally and expressively, then leave a FULL 2-second completely silent pause before the next line. Do not say numbers or extra words.`;
+      console.log(
+        `  [gen batch] shadowing/${dialogue.id} (${dialogue.lines.length} lines)`
+      );
+      const result = await synthesize(
+        text,
+        batchStyle,
+        dialogue.voice,
+        dialogue.languageCode
+      );
+      callsMade++;
+      if (result) {
+        const parsed = parseWavPcm16(result.buffer);
+        const split = splitSentencesBySilence(
+          parsed.samples,
+          parsed.sampleRate,
+          dialogue.lines.length
+        );
+        if (split.slices) {
+          let batchBytes = 0;
+          for (let idx = 0; idx < dialogue.lines.length; idx++) {
+            const outPath = path.join(
+              AUDIO_DIR,
+              "shadowing",
+              dialogue.id,
+              `line-${idx}.wav`
+            );
+            const trimmed = trimSilence(split.slices[idx], parsed.sampleRate, 60);
+            const resampled = downsample(trimmed, parsed.sampleRate, TARGET_SAMPLE_RATE);
+            const wav = encodeWavPcm16(resampled.samples, resampled.sampleRate);
+            ensureDir(outPath);
+            fs.writeFileSync(outPath, wav);
+            batchBytes += wav.length;
+          }
+          console.log(
+            `    saved ${dialogue.lines.length} lines (${result.model}, ratio=${split.ratio}, gap=${split.minGapMs}ms, ${(batchBytes / 1024).toFixed(1)} KB total)`
+          );
+          continue;
+        }
+        console.warn(
+          `    [split mismatch] expected ${dialogue.lines.length} lines, closest was ${split.closest} — falling back to individual calls.`
+        );
+      } else {
         continue;
       }
-      if (exhaustedModels.size >= MODELS.length) {
-        console.log("  [stop] All TTS models exhausted.");
-        break;
-      }
-      console.log(`  [gen] shadowing/${dialogue.id}/line-${idx}.wav`);
-      const result = await synthesize(
+    }
+
+    for (const idx of missingIdx) {
+      if (exhaustedModels.size >= MODELS.length) break;
+      const outPath = path.join(
+        AUDIO_DIR,
+        "shadowing",
+        dialogue.id,
+        `line-${idx}.wav`
+      );
+      if (fileReady(outPath)) continue;
+      console.log(`  [gen single] shadowing/${dialogue.id}/line-${idx}.wav`);
+      const single = await synthesize(
         dialogue.lines[idx],
         dialogue.style,
         dialogue.voice,
         dialogue.languageCode
       );
       callsMade++;
-      if (result) {
-        const bytes = writeCompactWav(outPath, result.buffer);
-        console.log(`    saved (${result.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+      if (single) {
+        const bytes = writeCompactWav(outPath, single.buffer);
+        console.log(`    saved (${single.model}, ${(bytes / 1024).toFixed(1)} KB)`);
       }
     }
   }

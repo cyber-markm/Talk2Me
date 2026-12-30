@@ -1,0 +1,56 @@
+name: Generate Offline Voice Clips
+
+on:
+  schedule:
+    # 08:10 UTC = 4:10 PM PH time (shortly after Midnight Pacific Free-Tier reset)
+    - cron: "10 8 30 12 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: generate-offline-audio
+  cancel-in-progress: false
+
+jobs:
+  generate-audio:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Verify GEMINI_API_KEY secret
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY secret is missing. Add it under Settings -> Secrets and variables -> Actions -> New repository secret."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate missing offline audio clips
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/generate-offline-audio.mjs
+
+      - name: Commit and push generated audio clips
+        run: |
+          if [ -z "$(git status --porcelain public/audio src/lib/offline-audio-manifest.json)" ]; then
+            echo "No new audio clips generated."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/audio src/lib/offline-audio-manifest.json
+          git commit -m "Add pre-generated offline voice clips for Native Upgrades & Shadowing Studio"
+          git push origin main
