@@ -1172,6 +1172,8 @@ export default function HomePage() {
       {/* Daily 2-Min Offline Warm-Up Modal */}
       {showWarmupModal && (
         <DailyWarmupModal
+          accentId={config.accentId}
+          speechSpeed={speechSpeed}
           nativeLanguage={resolveNativeLanguage(config)}
           savedPhrases={savedPhrases}
           alreadyDoneToday={warmupDoneToday}

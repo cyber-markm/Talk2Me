@@ -13,23 +13,25 @@ import {
   Volume2,
   X,
 } from "lucide-react";
+import { getAccentById } from "@/lib/accents";
+import {
+  getOfflineDrillWordUrl,
+  getOfflineUpgradeAudio,
+} from "@/lib/offline-audio-lookup";
+import {
+  playElementUrl,
+  prefetchAudioUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import { markWarmupDoneToday } from "@/lib/local-progress";
-import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { OFFLINE_INTERVIEW_DECKS } from "@/lib/offline-interviews";
 import { PHRASE_UPGRADES } from "@/lib/phrase-upgrades";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
-import type { NativeLanguageId } from "@/lib/types";
-
-const OFFLINE_DRILLS: Record<
-  string,
-  { sentence?: string; words?: Record<string, string> }
-> = offlineAudioManifest.drills ?? {};
-
-const OFFLINE_UPGRADES: Record<string, string> =
-  (offlineAudioManifest as { upgrades?: Record<string, string> }).upgrades ??
-  {};
+import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 interface DailyWarmupModalProps {
+  accentId: AccentId;
+  speechSpeed: "normal" | "slow";
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
   alreadyDoneToday: boolean;
@@ -45,6 +47,8 @@ interface DailyWarmupModalProps {
 }
 
 export function DailyWarmupModal({
+  accentId,
+  speechSpeed,
   nativeLanguage,
   savedPhrases,
   alreadyDoneToday,
@@ -52,6 +56,8 @@ export function DailyWarmupModal({
   onComplete,
   onClose,
 }: DailyWarmupModalProps) {
+  const accent = getAccentById(accentId);
+  const playbackRate = speechSpeed === "slow" ? 0.8 : 1.0;
   const [checked, setChecked] = useState<[boolean, boolean, boolean]>([
     alreadyDoneToday,
     alreadyDoneToday,
@@ -147,6 +153,12 @@ export function DailyWarmupModal({
     });
   };
 
+  useEffect(() => {
+    prefetchAudioUrl(getOfflineDrillWordUrl(accentId, deck.id, pair.left).url);
+    prefetchAudioUrl(getOfflineDrillWordUrl(accentId, deck.id, pair.right).url);
+    prefetchAudioUrl(getOfflineUpgradeAudio(accentId, upgrade.id).url);
+  }, [accentId, deck.id, pair.left, pair.right, upgrade.id]);
+
   const handlePlayPair = () => {
     if (playingPair) {
       stopAudio();
@@ -154,9 +166,8 @@ export function DailyWarmupModal({
     }
     stopAudio();
     const seq = seqRef.current;
-    const deckAudio = OFFLINE_DRILLS[deck.id];
-    const leftUrl = deckAudio?.words?.[pair.left.toLowerCase()];
-    const rightUrl = deckAudio?.words?.[pair.right.toLowerCase()];
+    const leftUrl = getOfflineDrillWordUrl(accentId, deck.id, pair.left).url;
+    const rightUrl = getOfflineDrillWordUrl(accentId, deck.id, pair.right).url;
 
     const fallbackSpeak = () => {
       if (seq !== seqRef.current) return;
@@ -166,8 +177,8 @@ export function DailyWarmupModal({
       }
       try {
         const u = new SpeechSynthesisUtterance(`${pair.left}. ... ${pair.right}.`);
-        u.lang = "en-US";
-        u.rate = 0.9;
+        u.lang = accent.languageCode;
+        u.rate = speechSpeed === "slow" ? 0.78 : 0.92;
         u.onend = () => {
           if (seq === seqRef.current) setPlayingPair(false);
         };
@@ -193,23 +204,31 @@ export function DailyWarmupModal({
       audioRef.current = el;
     }
     const el = audioRef.current;
-    el.onended = () => {
-      if (seq !== seqRef.current) return;
-      pairTimerRef.current = setTimeout(() => {
-        pairTimerRef.current = null;
-        if (seq !== seqRef.current) return;
-        el.onended = () => {
-          if (seq === seqRef.current) setPlayingPair(false);
-        };
-        el.onerror = fallbackSpeak;
-        el.src = rightUrl;
-        void el.play().catch(fallbackSpeak);
-      }, 350);
-    };
-    el.onerror = fallbackSpeak;
-    el.src = leftUrl;
     setPlayingPair(true);
-    void el.play().catch(fallbackSpeak);
+    void Promise.all([
+      resolveCachedAudioUrl(leftUrl, 4000),
+      resolveCachedAudioUrl(rightUrl, 4000),
+    ]).then(([leftRes, rightRes]) => {
+      if (seq !== seqRef.current) return;
+      if (!leftRes || !rightRes) {
+        fallbackSpeak();
+        return;
+      }
+      el.onended = () => {
+        if (seq !== seqRef.current) return;
+        pairTimerRef.current = setTimeout(() => {
+          pairTimerRef.current = null;
+          if (seq !== seqRef.current) return;
+          el.onended = () => {
+            if (seq === seqRef.current) setPlayingPair(false);
+          };
+          el.onerror = fallbackSpeak;
+          void playElementUrl(el, rightRes, playbackRate).catch(fallbackSpeak);
+        }, speechSpeed === "slow" ? 550 : 350);
+      };
+      el.onerror = fallbackSpeak;
+      void playElementUrl(el, leftRes, playbackRate).catch(fallbackSpeak);
+    });
   };
 
   const handleListenUpgrade = () => {
@@ -228,8 +247,8 @@ export function DailyWarmupModal({
       }
       try {
         const u = new SpeechSynthesisUtterance(upgrade.sayThis);
-        u.lang = "en-US";
-        u.rate = 0.94;
+        u.lang = accent.languageCode;
+        u.rate = speechSpeed === "slow" ? 0.78 : 0.94;
         u.onend = () => {
           if (seq === seqRef.current) setSpeakingUpgrade(false);
         };
@@ -243,7 +262,7 @@ export function DailyWarmupModal({
       }
     };
 
-    const staticUrl = OFFLINE_UPGRADES[upgrade.id];
+    const staticUrl = getOfflineUpgradeAudio(accentId, upgrade.id).url;
     if (staticUrl) {
       if (!audioRef.current) {
         const el = new Audio();
@@ -256,10 +275,15 @@ export function DailyWarmupModal({
         if (seq === seqRef.current) setSpeakingUpgrade(false);
       };
       el.onerror = fallbackSpeak;
-      el.playbackRate = 1.0;
-      el.src = staticUrl;
       setSpeakingUpgrade(true);
-      void el.play().catch(fallbackSpeak);
+      void resolveCachedAudioUrl(staticUrl, 4000).then((resolved) => {
+        if (seq !== seqRef.current) return;
+        if (!resolved) {
+          fallbackSpeak();
+          return;
+        }
+        void playElementUrl(el, resolved, playbackRate).catch(fallbackSpeak);
+      });
       return;
     }
 

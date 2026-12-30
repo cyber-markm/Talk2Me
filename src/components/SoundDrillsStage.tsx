@@ -16,18 +16,17 @@ import {
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
 import {
+  getOfflineDrillDeckCoverage,
+  getOfflineDrillSentenceUrl,
+  getOfflineDrillWordUrl,
+} from "@/lib/offline-audio-lookup";
+import {
   playElementUrl,
   prefetchAudioUrl,
   resolveCachedAudioUrl,
 } from "@/lib/offline-audio-player";
-import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
-
-const OFFLINE_DRILLS: Record<
-  string,
-  { sentence?: string; words?: Record<string, string> }
-> = offlineAudioManifest.drills ?? {};
 
 interface SoundDrillsStageProps {
   accentId: AccentId;
@@ -88,8 +87,9 @@ export function SoundDrillsStage({
 
   const accent = getAccentById(accentId);
   const activeDeck = SOUND_DRILL_DECKS[deckIndex] ?? SOUND_DRILL_DECKS[0];
-  const activeDeckAudio = OFFLINE_DRILLS[activeDeck.id];
-  const hasOfflineDeckAudio = Boolean(activeDeckAudio?.sentence);
+  const deckCoverage = getOfflineDrillDeckCoverage(accentId, activeDeck.id);
+  const activeDeckAudio = deckCoverage;
+  const hasOfflineDeckAudio = deckCoverage.hasAnyExact;
   const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
   const tipText =
     nativeLanguage === "tagalog" ? activeDeck.tagalogTip : activeDeck.bisayaTip;
@@ -272,12 +272,15 @@ export function SoundDrillsStage({
   };
 
   useEffect(() => {
-    if (accentId !== "us") return;
-    prefetchAudioUrl(activeDeckAudio?.sentence);
-    if (activeDeckAudio?.words) {
-      Object.values(activeDeckAudio.words).forEach((u) => prefetchAudioUrl(u));
+    const sent = getOfflineDrillSentenceUrl(accentId, activeDeck.id);
+    if (sent.exact) prefetchAudioUrl(sent.url);
+    for (const pair of activeDeck.pairs) {
+      const left = getOfflineDrillWordUrl(accentId, activeDeck.id, pair.left);
+      const right = getOfflineDrillWordUrl(accentId, activeDeck.id, pair.right);
+      if (left.exact) prefetchAudioUrl(left.url);
+      if (right.exact) prefetchAudioUrl(right.url);
     }
-  }, [accentId, activeDeckAudio]);
+  }, [accentId, activeDeck]);
 
   const playDrillItem = async (itemKey: string, fallbackText: string) => {
     if (playingItemKey === itemKey || loadingItemKey === itemKey) {
@@ -291,38 +294,45 @@ export function SoundDrillsStage({
     const wordRate = speechSpeed === "slow" ? 0.78 : 1.0;
     const sentenceRate = speechSpeed === "slow" ? 0.8 : 1.0;
 
-    const tryBundledUsFallback = (): boolean => {
-      if (itemKey === "sentence" && activeDeckAudio?.sentence) {
-        playUrlInstant(itemKey, activeDeckAudio.sentence, sentenceRate, seq, fallbackText);
-        return true;
+    const tryBundledOffline = (requireExact: boolean): boolean => {
+      if (itemKey === "sentence") {
+        const sent = getOfflineDrillSentenceUrl(accentId, activeDeck.id);
+        if (sent.url && (!requireExact || sent.exact)) {
+          playUrlInstant(itemKey, sent.url, sentenceRate, seq, fallbackText);
+          return true;
+        }
+        return false;
       }
       const wordMatch = /^word:(\d+):(left|right)$/.exec(itemKey);
       if (wordMatch) {
         const idx = Number.parseInt(wordMatch[1], 10);
         const side = wordMatch[2] as "left" | "right";
-        const word = activeDeck.pairs[idx]?.[side]?.toLowerCase();
-        const staticWordUrl = word ? activeDeckAudio?.words?.[word] : undefined;
-        if (staticWordUrl) {
-          playUrlInstant(itemKey, staticWordUrl, wordRate, seq, fallbackText);
+        const word = activeDeck.pairs[idx]?.[side];
+        if (!word) return false;
+        const entry = getOfflineDrillWordUrl(accentId, activeDeck.id, word);
+        if (entry.url && (!requireExact || entry.exact)) {
+          playUrlInstant(itemKey, entry.url, wordRate, seq, fallbackText);
           return true;
         }
+        return false;
       }
       const pairMatch = /^pair:(\d+)$/.exec(itemKey);
       if (pairMatch) {
         const idx = Number.parseInt(pairMatch[1], 10);
         const pair = activeDeck.pairs[idx];
-        const leftUrl = pair
-          ? activeDeckAudio?.words?.[pair.left.toLowerCase()]
-          : undefined;
-        const rightUrl = pair
-          ? activeDeckAudio?.words?.[pair.right.toLowerCase()]
-          : undefined;
-        if (leftUrl && rightUrl) {
+        if (!pair) return false;
+        const leftEntry = getOfflineDrillWordUrl(accentId, activeDeck.id, pair.left);
+        const rightEntry = getOfflineDrillWordUrl(accentId, activeDeck.id, pair.right);
+        if (
+          leftEntry.url &&
+          rightEntry.url &&
+          (!requireExact || (leftEntry.exact && rightEntry.exact))
+        ) {
           setLoadingItemKey(null);
           setPlayingItemKey(itemKey);
           void Promise.all([
-            resolveCachedAudioUrl(leftUrl, 4000),
-            resolveCachedAudioUrl(rightUrl, 4000),
+            resolveCachedAudioUrl(leftEntry.url, 4000),
+            resolveCachedAudioUrl(rightEntry.url, 4000),
           ]).then(([leftRes, rightRes]) => {
             if (seq !== playbackSeqRef.current) return;
             if (!leftRes || !rightRes) {
@@ -386,13 +396,10 @@ export function SoundDrillsStage({
       }
     };
 
-    // 1. If US accent is selected, play instant bundled studio audio directly
-    if (accentId === "us") {
-      if (tryBundledUsFallback()) return;
-    }
+    // 1. Play exact pre-generated offline clip for this accent immediately (<5ms, $0 API)
+    if (tryBundledOffline(true)) return;
 
-    // 2. For non-US accents (British, Australian, Canadian, International):
-    //    Check in-memory accent cache first, then live TTS API, then matching locale voice
+    // 2. Otherwise check in-memory accent cache, then live TTS API, then matching locale voice
     const cacheKey = `${accentId}:${activeDeck.id}:${itemKey}:${speechSpeed}`;
     const cachedUrl = blobCacheRef.current.get(cacheKey);
     if (cachedUrl) {
@@ -402,7 +409,7 @@ export function SoundDrillsStage({
 
     if (!usingNaturalVoice) {
       if (tryMatchingDeviceAccentVoice()) return;
-      if (tryBundledUsFallback()) return;
+      if (tryBundledOffline(false)) return;
       playBrowserFallback(itemKey, fallbackText, seq);
       return;
     }
@@ -443,7 +450,7 @@ export function SoundDrillsStage({
     } catch {
       if (seq !== playbackSeqRef.current) return;
       if (tryMatchingDeviceAccentVoice()) return;
-      if (tryBundledUsFallback()) return;
+      if (tryBundledOffline(false)) return;
       playBrowserFallback(itemKey, fallbackText, seq);
     } finally {
       window.clearTimeout(timeoutId);

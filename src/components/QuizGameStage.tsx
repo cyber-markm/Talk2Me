@@ -17,13 +17,15 @@ import {
   XCircle,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
-import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import {
+  getOfflineDrillWordUrl,
+  getOfflineUpgradeAudio,
+} from "@/lib/offline-audio-lookup";
 import {
   playElementUrl,
   prefetchAudioUrl,
   resolveCachedAudioUrl,
 } from "@/lib/offline-audio-player";
-import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { PHRASE_UPGRADES, type PhraseUpgradeCard } from "@/lib/phrase-upgrades";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
 import { playSuccessChime, playTapChime } from "@/lib/sound-fx";
@@ -63,12 +65,6 @@ interface QuizGameStageProps {
 }
 
 const ROUND_SIZE = 8;
-const OFFLINE_DRILLS: Record<
-  string,
-  { sentence?: string; words?: Record<string, string> }
-> = offlineAudioManifest.drills ?? {};
-const OFFLINE_UPGRADES: Record<string, string> =
-  offlineAudioManifest.upgrades ?? {};
 
 function shuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -79,12 +75,13 @@ function shuffle<T>(items: T[]): T[] {
   return arr;
 }
 
-function buildEarQuestions(): EarQuestion[] {
+function buildEarQuestions(accentId: AccentId): EarQuestion[] {
   const pool: EarQuestion[] = [];
   for (const deck of SOUND_DRILL_DECKS) {
-    const deckWords = OFFLINE_DRILLS[deck.id]?.words ?? {};
     for (const pair of deck.pairs) {
-      if (!deckWords[pair.left] || !deckWords[pair.right]) continue;
+      const leftUrl = getOfflineDrillWordUrl(accentId, deck.id, pair.left).url;
+      const rightUrl = getOfflineDrillWordUrl(accentId, deck.id, pair.right).url;
+      if (!leftUrl || !rightUrl) continue;
       const pickLeft = Math.random() < 0.5;
       const targetWord = pickLeft ? pair.left : pair.right;
       const otherWord = pickLeft ? pair.right : pair.left;
@@ -106,8 +103,10 @@ function buildEarQuestions(): EarQuestion[] {
   return shuffle(pool).slice(0, ROUND_SIZE);
 }
 
-function buildSwapQuestions(): SwapQuestion[] {
-  const available = PHRASE_UPGRADES.filter((c) => Boolean(OFFLINE_UPGRADES[c.id]));
+function buildSwapQuestions(accentId: AccentId): SwapQuestion[] {
+  const available = PHRASE_UPGRADES.filter((c) =>
+    Boolean(getOfflineUpgradeAudio(accentId, c.id).url)
+  );
   const selected = shuffle(available).slice(0, ROUND_SIZE);
   return selected.map((card) => {
     const sameCat = available.filter(
@@ -148,10 +147,10 @@ export function QuizGameStage({
   const accent = getAccentById(accentId);
   const [mode, setMode] = useState<QuizMode>("ear");
   const [earQuestions, setEarQuestions] = useState<EarQuestion[]>(() =>
-    buildEarQuestions()
+    buildEarQuestions(accentId)
   );
   const [swapQuestions, setSwapQuestions] = useState<SwapQuestion[]>(() =>
-    buildSwapQuestions()
+    buildSwapQuestions(accentId)
   );
   const [qIndex, setQIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
@@ -284,9 +283,9 @@ export function QuizGameStage({
       stopAudio();
       setMode(nextMode);
       if (nextMode === "ear") {
-        setEarQuestions(buildEarQuestions());
+        setEarQuestions(buildEarQuestions(accentId));
       } else {
-        setSwapQuestions(buildSwapQuestions());
+        setSwapQuestions(buildSwapQuestions(accentId));
       }
       setQIndex(0);
       setSelectedAnswer(null);
@@ -296,7 +295,7 @@ export function QuizGameStage({
       setFinished(false);
       rewardFiredRef.current = false;
     },
-    [stopAudio]
+    [stopAudio, accentId]
   );
 
   const total =
@@ -309,27 +308,34 @@ export function QuizGameStage({
   useEffect(() => {
     if (finished) return;
     if (mode === "ear" && activeEar) {
-      const words = OFFLINE_DRILLS[activeEar.deckId]?.words;
-      prefetchAudioUrl(words?.[activeEar.choices[0]]);
-      prefetchAudioUrl(words?.[activeEar.choices[1]]);
+      prefetchAudioUrl(
+        getOfflineDrillWordUrl(accentId, activeEar.deckId, activeEar.choices[0]).url
+      );
+      prefetchAudioUrl(
+        getOfflineDrillWordUrl(accentId, activeEar.deckId, activeEar.choices[1]).url
+      );
       const nextEar = earQuestions[qIndex + 1];
       if (nextEar) {
         prefetchAudioUrl(
-          OFFLINE_DRILLS[nextEar.deckId]?.words?.[nextEar.targetWord]
+          getOfflineDrillWordUrl(accentId, nextEar.deckId, nextEar.targetWord).url
         );
       }
     } else if (mode === "swap" && activeSwap) {
-      prefetchAudioUrl(OFFLINE_UPGRADES[activeSwap.card.id]);
+      prefetchAudioUrl(getOfflineUpgradeAudio(accentId, activeSwap.card.id).url);
       const nextSwap = swapQuestions[qIndex + 1];
       if (nextSwap) {
-        prefetchAudioUrl(OFFLINE_UPGRADES[nextSwap.card.id]);
+        prefetchAudioUrl(getOfflineUpgradeAudio(accentId, nextSwap.card.id).url);
       }
     }
-  }, [finished, mode, activeEar, activeSwap, earQuestions, swapQuestions, qIndex]);
+  }, [finished, mode, accentId, activeEar, activeSwap, earQuestions, swapQuestions, qIndex]);
 
   const handleListenEar = () => {
     if (!activeEar) return;
-    const url = OFFLINE_DRILLS[activeEar.deckId]?.words?.[activeEar.targetWord];
+    const url = getOfflineDrillWordUrl(
+      accentId,
+      activeEar.deckId,
+      activeEar.targetWord
+    ).url;
     playClip(
       "ear-target",
       url,
@@ -357,7 +363,7 @@ export function QuizGameStage({
     }
 
     if (mode === "swap" && activeSwap) {
-      const url = OFFLINE_UPGRADES[activeSwap.card.id];
+      const url = getOfflineUpgradeAudio(accentId, activeSwap.card.id).url;
       playClip(
         `swap-${activeSwap.card.id}`,
         url,
@@ -389,7 +395,11 @@ export function QuizGameStage({
     if (mode === "ear") {
       const nextQ = earQuestions[nextIdx];
       if (nextQ) {
-        const url = OFFLINE_DRILLS[nextQ.deckId]?.words?.[nextQ.targetWord];
+        const url = getOfflineDrillWordUrl(
+          accentId,
+          nextQ.deckId,
+          nextQ.targetWord
+        ).url;
         playClip(
           "ear-target",
           url,
@@ -665,7 +675,11 @@ export function QuizGameStage({
                     if (!answered) {
                       handleAnswer(word);
                     } else {
-                      const url = OFFLINE_DRILLS[activeEar.deckId]?.words?.[word];
+                      const url = getOfflineDrillWordUrl(
+                        accentId,
+                        activeEar.deckId,
+                        word
+                      ).url;
                       playClip(
                         `compare-${word}`,
                         url,
@@ -809,12 +823,15 @@ export function QuizGameStage({
                   <button
                     type="button"
                     onClick={() => {
-                      const url = OFFLINE_UPGRADES[activeSwap.card.id];
+                      const url = getOfflineUpgradeAudio(
+                        accentId,
+                        activeSwap.card.id
+                      ).url;
                       playClip(
                         `swap-${activeSwap.card.id}`,
                         url,
                         activeSwap.card.sayThis,
-                        1
+                        speechSpeed === "slow" ? 0.85 : 1
                       );
                     }}
                     className="inline-flex items-center gap-1 rounded-xl border border-[#E2DCD0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#D8BE82]"

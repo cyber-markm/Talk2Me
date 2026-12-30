@@ -15,22 +15,18 @@ import {
   WifiOff,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
+import { getOfflineUpgradeAudio } from "@/lib/offline-audio-lookup";
 import {
   playElementUrl,
   prefetchAudioUrl,
   resolveCachedAudioUrl,
 } from "@/lib/offline-audio-player";
-import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import {
   PHRASE_UPGRADES,
   PHRASE_UPGRADE_CATEGORIES,
   type PhraseUpgradeCategory,
 } from "@/lib/phrase-upgrades";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
-
-const OFFLINE_UPGRADES: Record<string, string> =
-  (offlineAudioManifest as { upgrades?: Record<string, string> }).upgrades ??
-  {};
 
 interface PhraseUpgradesStageProps {
   accentId: AccentId;
@@ -91,13 +87,15 @@ export function PhraseUpgradesStage({
 
   const safeIndex = Math.min(cardIndex, Math.max(0, filteredCards.length - 1));
   const activeCard = filteredCards[safeIndex] ?? PHRASE_UPGRADES[0];
-  const staticUpgradeUrl = OFFLINE_UPGRADES[activeCard.id];
+  const staticUpgradeUrl = getOfflineUpgradeAudio(accentId, activeCard.id).url;
   const hasOfflineVoice = Boolean(staticUpgradeUrl);
   useEffect(() => {
     prefetchAudioUrl(staticUpgradeUrl);
     const nextCard = filteredCards[safeIndex + 1];
-    if (nextCard) prefetchAudioUrl(OFFLINE_UPGRADES[nextCard.id]);
-  }, [staticUpgradeUrl, filteredCards, safeIndex]);
+    if (nextCard) {
+      prefetchAudioUrl(getOfflineUpgradeAudio(accentId, nextCard.id).url);
+    }
+  }, [accentId, staticUpgradeUrl, filteredCards, safeIndex]);
   const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
   const isSaved = savedSet.has(activeCard.sayThis.trim().toLowerCase());
   const isPracticed = practicedIds.includes(activeCard.id);

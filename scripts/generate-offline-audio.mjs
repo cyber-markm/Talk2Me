@@ -519,7 +519,13 @@ function splitSentencesBySilence(samples, sampleRate, expectedCount) {
 }
 
 function buildManifest() {
-  const manifest = { accents: {}, drills: {}, upgrades: {}, shadowing: {} };
+  const manifest = {
+    accents: {},
+    drills: {},
+    upgrades: {},
+    shadowing: {},
+    byAccent: {},
+  };
 
   const accentsDir = path.join(AUDIO_DIR, "accents");
   if (fs.existsSync(accentsDir)) {
@@ -586,6 +592,76 @@ function buildManifest() {
     }
   }
 
+  const byAccentRoot = path.join(AUDIO_DIR, "by-accent");
+  if (fs.existsSync(byAccentRoot)) {
+    for (const accentId of fs.readdirSync(byAccentRoot).sort()) {
+      const accentRoot = path.join(byAccentRoot, accentId);
+      if (!fs.statSync(accentRoot).isDirectory()) continue;
+      const pack = {};
+
+      const aDrillsDir = path.join(accentRoot, "drills");
+      if (fs.existsSync(aDrillsDir)) {
+        const drillsObj = {};
+        for (const deckId of fs.readdirSync(aDrillsDir).sort()) {
+          const deckDir = path.join(aDrillsDir, deckId);
+          if (!fs.statSync(deckDir).isDirectory()) continue;
+          const entry = { words: {} };
+          for (const file of fs.readdirSync(deckDir).sort()) {
+            if (!file.endsWith(".wav")) continue;
+            const full = path.join(deckDir, file);
+            if (!fileReady(full)) continue;
+            if (file === "sentence.wav") {
+              entry.sentence = `/audio/by-accent/${accentId}/drills/${deckId}/sentence.wav`;
+            } else {
+              entry.words[file.slice(0, -4)] = `/audio/by-accent/${accentId}/drills/${deckId}/${file}`;
+            }
+          }
+          if (entry.sentence || Object.keys(entry.words).length > 0) {
+            drillsObj[deckId] = entry;
+          }
+        }
+        if (Object.keys(drillsObj).length > 0) pack.drills = drillsObj;
+      }
+
+      const aUpgradesDir = path.join(accentRoot, "upgrades");
+      if (fs.existsSync(aUpgradesDir)) {
+        const upObj = {};
+        for (const file of fs.readdirSync(aUpgradesDir).sort()) {
+          if (!file.endsWith(".wav")) continue;
+          const full = path.join(aUpgradesDir, file);
+          if (fileReady(full)) {
+            upObj[file.slice(0, -4)] = `/audio/by-accent/${accentId}/upgrades/${file}`;
+          }
+        }
+        if (Object.keys(upObj).length > 0) pack.upgrades = upObj;
+      }
+
+      const aShadowDir = path.join(accentRoot, "shadowing");
+      if (fs.existsSync(aShadowDir)) {
+        const shObj = {};
+        for (const dialogueId of fs.readdirSync(aShadowDir).sort()) {
+          const dDir = path.join(aShadowDir, dialogueId);
+          if (!fs.statSync(dDir).isDirectory()) continue;
+          const entry = {};
+          for (const file of fs.readdirSync(dDir).sort()) {
+            const match = /^line-(\d+)\.wav$/.exec(file);
+            if (!match) continue;
+            const full = path.join(dDir, file);
+            if (fileReady(full)) {
+              entry[match[1]] = `/audio/by-accent/${accentId}/shadowing/${dialogueId}/${file}`;
+            }
+          }
+          if (Object.keys(entry).length > 0) shObj[dialogueId] = entry;
+        }
+        if (Object.keys(shObj).length > 0) pack.shadowing = shObj;
+      }
+
+      if (Object.keys(pack).length > 0) {
+        manifest.byAccent[accentId] = pack;
+      }
+    }
+  }
+
   ensureDir(MANIFEST_PATH);
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n", "utf8");
   return manifest;
@@ -612,6 +688,12 @@ function computeDirStats(dir) {
 }
 
 async function main() {
+  if (process.argv.includes("--manifest-only")) {
+    buildManifest();
+    console.log("Manifest rebuilt (--manifest-only).");
+    return;
+  }
+
   const apiKey = readApiKey();
   if (!apiKey) {
     console.warn("GEMINI_API_KEY not found in .env.local — rebuilding manifest only.");
@@ -1010,6 +1092,306 @@ async function main() {
     }
   }
 
+  // 6. Multi-Accent Offline Packs (uk -> au -> ca -> neutral -> us csr-escalation)
+  const accentOrder = ["uk", "au", "ca", "neutral", "us"];
+  const accentLabelMap = {
+    uk: "Southern British English",
+    au: "Australian English",
+    ca: "Canadian English",
+    neutral: "Neutral International English",
+    us: "American English",
+  };
+
+  function saveSlicedWav(outPath, sliceSamples, srcRate) {
+    const trimmed = trimSilence(sliceSamples, srcRate, 60);
+    const resampled = downsample(trimmed, srcRate, TARGET_SAMPLE_RATE);
+    const wav = encodeWavPcm16(resampled.samples, resampled.sampleRate);
+    ensureDir(outPath);
+    fs.writeFileSync(outPath, wav);
+    return wav.length;
+  }
+
+  async function generateWordBatch(entries, accent, label) {
+    if (entries.length === 0 || exhaustedModels.size >= MODELS.length) return false;
+    const text = entries.map((e) => `${e.word}.`).join("\n\n...\n\n");
+    const style = `${accent.previewStyle}; clear ${accentLabelMap[accent.id]} pronunciation coach reading isolated vocabulary words. Pronounce each word once clearly and naturally, followed by a FULL 1.5 second silent pause before the next word. Do not say numbers or extra words.`;
+    console.log(`  [gen words] [${accent.id}] ${label} (${entries.length} words)`);
+    const result = await synthesize(text, style, accent.fallbackVoice, accent.languageCode);
+    callsMade++;
+    if (!result) return false;
+
+    const parsed = parseWavPcm16(result.buffer);
+    const split = splitBySilence(parsed.samples, parsed.sampleRate, entries.length);
+    if (!split.slices) {
+      console.warn(
+        `    [split mismatch] expected ${entries.length} words, closest was ${split.closest}`
+      );
+      return false;
+    }
+
+    let bytes = 0;
+    for (let j = 0; j < entries.length; j++) {
+      bytes += saveSlicedWav(entries[j].outPath, split.slices[j], parsed.sampleRate);
+    }
+    console.log(
+      `    saved ${entries.length} words (${result.model}, ${(bytes / 1024).toFixed(1)} KB)`
+    );
+    return true;
+  }
+
+  console.log("=== 6/6 Multi-Accent Offline Packs ===");
+  for (const accentId of accentOrder) {
+    if (exhaustedModels.size >= MODELS.length) {
+      console.log("  [stop] All TTS models exhausted.");
+      break;
+    }
+    const accent = ACCENTS.find((a) => a.id === accentId);
+    if (!accent) continue;
+
+    console.log(`--- Accent pack: ${accentId} (${accentLabelMap[accentId]}) ---`);
+    const baseDir = path.join(AUDIO_DIR, "by-accent", accentId);
+
+    // Non-US accents need drills + upgrades; US already has them at root
+    if (accentId !== "us") {
+      // 6a. Sound Drill Single Words (50 words in 2×25 batches, fallback to 10-word deck batches)
+      const missingWords = [];
+      for (const deck of DRILL_DECKS) {
+        for (const word of deck.words) {
+          const w = word.toLowerCase();
+          const outPath = path.join(baseDir, "drills", deck.id, `${w}.wav`);
+          if (!fileReady(outPath)) {
+            missingWords.push({ deckId: deck.id, word: w, outPath });
+          }
+        }
+      }
+
+      if (missingWords.length === 0) {
+        console.log(`  [cached] ${accentId} drill words (50/50)`);
+      } else {
+        for (let i = 0; i < missingWords.length; i += 25) {
+          if (exhaustedModels.size >= MODELS.length) break;
+          const batch = missingWords.slice(i, i + 25);
+          const ok = await generateWordBatch(
+            batch,
+            accent,
+            `batch ${Math.floor(i / 25) + 1}`
+          );
+          if (!ok && batch.length > 10 && exhaustedModels.size < MODELS.length) {
+            for (let k = 0; k < batch.length; k += 10) {
+              if (exhaustedModels.size >= MODELS.length) break;
+              const sub = batch.slice(k, k + 10);
+              await generateWordBatch(sub, accent, `sub-batch ${Math.floor(k / 10) + 1}`);
+            }
+          }
+        }
+      }
+
+      // 6b. Sound Drill Practice Sentences (5 sentences in 1 batched call + individual fallback)
+      const missingSentences = DRILL_DECKS.filter(
+        (d) => !fileReady(path.join(baseDir, "drills", d.id, "sentence.wav"))
+      );
+      if (missingSentences.length === 0) {
+        console.log(`  [cached] ${accentId} drill sentences (5/5)`);
+      } else if (exhaustedModels.size < MODELS.length) {
+        let batchedOk = false;
+        if (missingSentences.length > 1) {
+          const text = missingSentences.map((d) => d.sentence).join("\n\n...\n\n...\n\n");
+          const style = `${accent.previewStyle}; clear ${accentLabelMap[accentId]} pronunciation coach reading distinct practice sentences. Leave a FULL 2-second silent pause between sentences. Do not say numbers or extra words.`;
+          console.log(
+            `  [gen batch] [${accentId}] drill sentences (${missingSentences.length})`
+          );
+          const res = await synthesize(text, style, accent.fallbackVoice, accent.languageCode);
+          callsMade++;
+          if (res) {
+            const parsed = parseWavPcm16(res.buffer);
+            const split = splitSentencesBySilence(
+              parsed.samples,
+              parsed.sampleRate,
+              missingSentences.length
+            );
+            if (split.slices) {
+              let bytes = 0;
+              for (let j = 0; j < missingSentences.length; j++) {
+                const outPath = path.join(
+                  baseDir,
+                  "drills",
+                  missingSentences[j].id,
+                  "sentence.wav"
+                );
+                bytes += saveSlicedWav(outPath, split.slices[j], parsed.sampleRate);
+              }
+              console.log(
+                `    saved ${missingSentences.length} sentences (${res.model}, ${(bytes / 1024).toFixed(1)} KB)`
+              );
+              batchedOk = true;
+            }
+          }
+        }
+        if (!batchedOk) {
+          for (const d of missingSentences) {
+            if (exhaustedModels.size >= MODELS.length) break;
+            const outPath = path.join(baseDir, "drills", d.id, "sentence.wav");
+            if (fileReady(outPath)) continue;
+            console.log(`  [gen single] [${accentId}] drills/${d.id}/sentence.wav`);
+            const single = await synthesize(
+              d.sentence,
+              `${accent.previewStyle}; ${d.ttsStyleCue}`,
+              accent.fallbackVoice,
+              accent.languageCode
+            );
+            callsMade++;
+            if (single) {
+              const bytes = writeCompactWav(outPath, single.buffer);
+              console.log(`    saved (${single.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+            }
+          }
+        }
+      }
+
+      // 6c. Native Upgrades (18 phrases in batches of 4 + individual fallback)
+      const missingUpgrades = UPGRADE_CLIPS.filter(
+        (u) => !fileReady(path.join(baseDir, "upgrades", `${u.id}.wav`))
+      );
+      if (missingUpgrades.length === 0) {
+        console.log(`  [cached] ${accentId} upgrades (18/18)`);
+      } else {
+        for (let i = 0; i < missingUpgrades.length; i += 4) {
+          if (exhaustedModels.size >= MODELS.length) break;
+          const batch = missingUpgrades.slice(i, i + 4);
+          let batchedOk = false;
+          if (batch.length > 1) {
+            const text = batch.map((u) => u.text).join("\n\n...\n\n...\n\n");
+            const style = `${accent.previewStyle}; ${accentLabelMap[accentId]} speaking coach reading distinct everyday phrases. Leave a FULL 2-second completely silent pause between sentences. Do not say numbers or extra words.`;
+            console.log(
+              `  [gen batch] [${accentId}] upgrades (${batch.length}): ${batch.map((b) => b.id).join(", ")}`
+            );
+            const res = await synthesize(text, style, accent.fallbackVoice, accent.languageCode);
+            callsMade++;
+            if (res) {
+              const parsed = parseWavPcm16(res.buffer);
+              const split = splitSentencesBySilence(
+                parsed.samples,
+                parsed.sampleRate,
+                batch.length
+              );
+              if (split.slices) {
+                let bytes = 0;
+                for (let j = 0; j < batch.length; j++) {
+                  const outPath = path.join(baseDir, "upgrades", `${batch[j].id}.wav`);
+                  bytes += saveSlicedWav(outPath, split.slices[j], parsed.sampleRate);
+                }
+                console.log(
+                  `    saved ${batch.length} upgrades (${res.model}, ${(bytes / 1024).toFixed(1)} KB)`
+                );
+                batchedOk = true;
+              }
+            }
+          }
+          if (!batchedOk) {
+            for (const u of batch) {
+              if (exhaustedModels.size >= MODELS.length) break;
+              const outPath = path.join(baseDir, "upgrades", `${u.id}.wav`);
+              if (fileReady(outPath)) continue;
+              console.log(`  [gen single] [${accentId}] upgrades/${u.id}.wav`);
+              const single = await synthesize(
+                u.text,
+                `${accent.previewStyle}; clear everyday phrasing`,
+                accent.fallbackVoice,
+                accent.languageCode
+              );
+              callsMade++;
+              if (single) {
+                const bytes = writeCompactWav(outPath, single.buffer);
+                console.log(`    saved (${single.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 6d. Shadowing Studio dialogues (skip exact root defaults)
+    for (const dialogue of SHADOWING_CLIPS) {
+      if (accentId === "uk" && dialogue.id === "csr-escalation") continue;
+      if (accentId === "us" && dialogue.id !== "csr-escalation") continue;
+      if (exhaustedModels.size >= MODELS.length) break;
+
+      const missingIdx = [];
+      for (let idx = 0; idx < dialogue.lines.length; idx++) {
+        const outPath = path.join(
+          baseDir,
+          "shadowing",
+          dialogue.id,
+          `line-${idx}.wav`
+        );
+        if (!fileReady(outPath)) missingIdx.push(idx);
+      }
+      if (missingIdx.length === 0) {
+        console.log(`  [cached] [${accentId}] shadowing/${dialogue.id}`);
+        continue;
+      }
+
+      let batchedOk = false;
+      if (missingIdx.length === dialogue.lines.length && missingIdx.length > 1) {
+        const text = dialogue.lines.join("\n\n...\n\n...\n\n");
+        const style = `${accent.previewStyle}; natural ${accentLabelMap[accentId]} speaker reading dialogue lines. Leave a FULL 2-second completely silent pause between lines. Do not say numbers or extra words.`;
+        console.log(
+          `  [gen batch] [${accentId}] shadowing/${dialogue.id} (${dialogue.lines.length} lines)`
+        );
+        const res = await synthesize(text, style, accent.fallbackVoice, accent.languageCode);
+        callsMade++;
+        if (res) {
+          const parsed = parseWavPcm16(res.buffer);
+          const split = splitSentencesBySilence(
+            parsed.samples,
+            parsed.sampleRate,
+            dialogue.lines.length
+          );
+          if (split.slices) {
+            let bytes = 0;
+            for (let idx = 0; idx < dialogue.lines.length; idx++) {
+              const outPath = path.join(
+                baseDir,
+                "shadowing",
+                dialogue.id,
+                `line-${idx}.wav`
+              );
+              bytes += saveSlicedWav(outPath, split.slices[idx], parsed.sampleRate);
+            }
+            console.log(
+              `    saved ${dialogue.lines.length} lines (${res.model}, ${(bytes / 1024).toFixed(1)} KB)`
+            );
+            batchedOk = true;
+          }
+        }
+      }
+      if (!batchedOk) {
+        for (const idx of missingIdx) {
+          if (exhaustedModels.size >= MODELS.length) break;
+          const outPath = path.join(
+            baseDir,
+            "shadowing",
+            dialogue.id,
+            `line-${idx}.wav`
+          );
+          if (fileReady(outPath)) continue;
+          console.log(`  [gen single] [${accentId}] shadowing/${dialogue.id}/line-${idx}.wav`);
+          const single = await synthesize(
+            dialogue.lines[idx],
+            `${accent.previewStyle}; natural ${accentLabelMap[accentId]} tone`,
+            accent.fallbackVoice,
+            accent.languageCode
+          );
+          callsMade++;
+          if (single) {
+            const bytes = writeCompactWav(outPath, single.buffer);
+            console.log(`    saved (${single.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+          }
+        }
+      }
+    }
+  }
+
   const manifest = buildManifest();
   const stats = computeDirStats(AUDIO_DIR);
   const wordCount = Object.values(manifest.drills).reduce(
@@ -1026,11 +1408,27 @@ async function main() {
 
   console.log("=== Summary ===");
   console.log(`  API calls made: ${callsMade}`);
-  console.log(`  Sentences: ${sentenceCount}/5`);
-  console.log(`  Words: ${wordCount}/50`);
+  console.log(`  Root US Sentences: ${sentenceCount}/5`);
+  console.log(`  Root US Words: ${wordCount}/50`);
   console.log(`  Accents: ${accentCount}/5`);
-  console.log(`  Upgrades: ${upgradeCount}/18`);
-  console.log(`  Shadowing lines: ${shadowingCount}/12`);
+  console.log(`  Root US Upgrades: ${upgradeCount}/18`);
+  console.log(`  Root Shadowing lines: ${shadowingCount}/12`);
+  for (const aId of ["uk", "au", "ca", "neutral", "us"]) {
+    const pack = manifest.byAccent?.[aId] ?? {};
+    const w = Object.values(pack.drills ?? {}).reduce(
+      (s, d) => s + Object.keys(d.words ?? {}).length,
+      0
+    );
+    const sn = Object.values(pack.drills ?? {}).filter((d) => d.sentence).length;
+    const u = Object.keys(pack.upgrades ?? {}).length;
+    const sh = Object.values(pack.shadowing ?? {}).reduce(
+      (s, d) => s + Object.keys(d).length,
+      0
+    );
+    console.log(
+      `  byAccent[${aId}]: words=${w}${aId === "us" ? "(root)" : "/50"}, sentences=${sn}${aId === "us" ? "(root)" : "/5"}, upgrades=${u}${aId === "us" ? "(root)" : "/18"}, shadowing=${sh}`
+    );
+  }
   console.log(
     `  Total files: ${stats.count} (${(stats.totalBytes / 1024 / 1024).toFixed(2)} MB)`
   );

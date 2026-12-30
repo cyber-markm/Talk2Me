@@ -2,8 +2,8 @@ name: Generate Offline Voice Clips
 
 on:
   schedule:
-    # 08:10 UTC = 4:10 PM PH time (shortly after Midnight Pacific Free-Tier reset)
-    - cron: "10 8 30 12 *"
+    # Daily at 08:10 UTC = 4:10 PM PH time (shortly after Midnight Pacific Free-Tier reset)
+    - cron: "10 8 * * *"
   workflow_dispatch:
 
 permissions:
@@ -52,5 +52,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/audio src/lib/offline-audio-manifest.json
-          git commit -m "Add pre-generated offline voice clips for Native Upgrades & Shadowing Studio"
+          git commit -m "Add pre-generated multi-accent offline voice clips"
           git push origin main

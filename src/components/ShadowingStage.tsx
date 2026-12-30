@@ -15,18 +15,14 @@ import {
   WifiOff,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
+import { getOfflineShadowingLineAudio } from "@/lib/offline-audio-lookup";
 import {
   playElementUrl,
   prefetchAudioUrl,
   resolveCachedAudioUrl,
 } from "@/lib/offline-audio-player";
-import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { SHADOWING_DIALOGUES } from "@/lib/shadowing";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
-
-const OFFLINE_SHADOWING: Record<string, Record<string, string>> =
-  (offlineAudioManifest as { shadowing?: Record<string, Record<string, string>> })
-    .shadowing ?? {};
 
 interface ShadowingStageProps {
   accentId: AccentId;
@@ -81,11 +77,13 @@ export function ShadowingStage({
   const urlsRef = useRef<Record<string, string>>({});
 
   const activeDialogue = SHADOWING_DIALOGUES[dialogueIndex] ?? SHADOWING_DIALOGUES[0];
-  const dialogueAudio = OFFLINE_SHADOWING[activeDialogue.id] ?? {};
-  const hasOfflineDialogue = Object.keys(dialogueAudio).length > 0;
   useEffect(() => {
-    Object.values(dialogueAudio).forEach((u) => prefetchAudioUrl(u));
-  }, [activeDialogue.id, dialogueAudio]);
+    for (let idx = 0; idx < activeDialogue.lines.length; idx++) {
+      prefetchAudioUrl(
+        getOfflineShadowingLineAudio(accentId, activeDialogue.id, idx).url
+      );
+    }
+  }, [accentId, activeDialogue]);
   const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
   const tipText =
     nativeLanguage === "tagalog"
@@ -184,7 +182,11 @@ export function ShadowingStage({
       onComplete();
       return;
     }
-    const staticUrl = dialogueAudio[String(lineIdx)];
+    const staticUrl = getOfflineShadowingLineAudio(
+      accentId,
+      activeDialogue.id,
+      lineIdx
+    ).url;
 
     const fallbackSpeak = () => {
       if (seq !== seqRef.current) return;

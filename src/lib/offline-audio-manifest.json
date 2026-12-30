@@ -122,5 +122,114 @@
       "2": "/audio/shadowing/remote-standup/line-2.wav",
       "3": "/audio/shadowing/remote-standup/line-3.wav"
     }
+  },
+  "byAccent": {
+    "uk": {
+      "drills": {
+        "b-vs-v": {
+          "words": {
+            "ban": "/audio/by-accent/uk/drills/b-vs-v/ban.wav",
+            "base": "/audio/by-accent/uk/drills/b-vs-v/base.wav",
+            "berry": "/audio/by-accent/uk/drills/b-vs-v/berry.wav",
+            "best": "/audio/by-accent/uk/drills/b-vs-v/best.wav",
+            "boat": "/audio/by-accent/uk/drills/b-vs-v/boat.wav",
+            "van": "/audio/by-accent/uk/drills/b-vs-v/van.wav",
+            "vase": "/audio/by-accent/uk/drills/b-vs-v/vase.wav",
+            "very": "/audio/by-accent/uk/drills/b-vs-v/very.wav",
+            "vest": "/audio/by-accent/uk/drills/b-vs-v/vest.wav",
+            "vote": "/audio/by-accent/uk/drills/b-vs-v/vote.wav"
+          },
+          "sentence": "/audio/by-accent/uk/drills/b-vs-v/sentence.wav"
+        },
+        "p-vs-f": {
+          "words": {
+            "coffee": "/audio/by-accent/uk/drills/p-vs-f/coffee.wav",
+            "copy": "/audio/by-accent/uk/drills/p-vs-f/copy.wav",
+            "cuff": "/audio/by-accent/uk/drills/p-vs-f/cuff.wav",
+            "cup": "/audio/by-accent/uk/drills/p-vs-f/cup.wav",
+            "fast": "/audio/by-accent/uk/drills/p-vs-f/fast.wav",
+            "fat": "/audio/by-accent/uk/drills/p-vs-f/fat.wav",
+            "fin": "/audio/by-accent/uk/drills/p-vs-f/fin.wav",
+            "past": "/audio/by-accent/uk/drills/p-vs-f/past.wav",
+            "pat": "/audio/by-accent/uk/drills/p-vs-f/pat.wav",
+            "pin": "/audio/by-accent/uk/drills/p-vs-f/pin.wav"
+          },
+          "sentence": "/audio/by-accent/uk/drills/p-vs-f/sentence.wav"
+        },
+        "short-long-vowels": {
+          "words": {
+            "beat": "/audio/by-accent/uk/drills/short-long-vowels/beat.wav",
+            "bit": "/audio/by-accent/uk/drills/short-long-vowels/bit.wav",
+            "fool": "/audio/by-accent/uk/drills/short-long-vowels/fool.wav",
+            "full": "/audio/by-accent/uk/drills/short-long-vowels/full.wav",
+            "leave": "/audio/by-accent/uk/drills/short-long-vowels/leave.wav",
+            "live": "/audio/by-accent/uk/drills/short-long-vowels/live.wav",
+            "seat": "/audio/by-accent/uk/drills/short-long-vowels/seat.wav",
+            "sheep": "/audio/by-accent/uk/drills/short-long-vowels/sheep.wav",
+            "ship": "/audio/by-accent/uk/drills/short-long-vowels/ship.wav",
+            "sit": "/audio/by-accent/uk/drills/short-long-vowels/sit.wav"
+          },
+          "sentence": "/audio/by-accent/uk/drills/short-long-vowels/sentence.wav"
+        },
+        "th-sounds": {
+          "words": {
+            "breathe": "/audio/by-accent/uk/drills/th-sounds/breathe.wav",
+            "breed": "/audio/by-accent/uk/drills/th-sounds/breed.wav",
+            "day": "/audio/by-accent/uk/drills/th-sounds/day.wav",
+            "sink": "/audio/by-accent/uk/drills/th-sounds/sink.wav",
+            "tank": "/audio/by-accent/uk/drills/th-sounds/tank.wav",
+            "thank": "/audio/by-accent/uk/drills/th-sounds/thank.wav",
+            "they": "/audio/by-accent/uk/drills/th-sounds/they.wav",
+            "think": "/audio/by-accent/uk/drills/th-sounds/think.wav",
+            "three": "/audio/by-accent/uk/drills/th-sounds/three.wav",
+            "tree": "/audio/by-accent/uk/drills/th-sounds/tree.wav"
+          },
+          "sentence": "/audio/by-accent/uk/drills/th-sounds/sentence.wav"
+        },
+        "word-endings": {
+          "words": {
+            "ask": "/audio/by-accent/uk/drills/word-endings/ask.wav",
+            "asked": "/audio/by-accent/uk/drills/word-endings/asked.wav",
+            "cost": "/audio/by-accent/uk/drills/word-endings/cost.wav",
+            "costs": "/audio/by-accent/uk/drills/word-endings/costs.wav",
+            "guest": "/audio/by-accent/uk/drills/word-endings/guest.wav",
+            "guests": "/audio/by-accent/uk/drills/word-endings/guests.wav",
+            "help": "/audio/by-accent/uk/drills/word-endings/help.wav",
+            "helped": "/audio/by-accent/uk/drills/word-endings/helped.wav",
+            "work": "/audio/by-accent/uk/drills/word-endings/work.wav",
+            "worked": "/audio/by-accent/uk/drills/word-endings/worked.wav"
+          },
+          "sentence": "/audio/by-accent/uk/drills/word-endings/sentence.wav"
+        }
+      },
+      "upgrades": {
+        "avail-promo": "/audio/by-accent/uk/upgrades/avail-promo.wav",
+        "can-i-ask-question": "/audio/by-accent/uk/upgrades/can-i-ask-question.wav",
+        "coped-up": "/audio/by-accent/uk/upgrades/coped-up.wav",
+        "do-the-needful": "/audio/by-accent/uk/upgrades/do-the-needful.wav",
+        "fill-up-form": "/audio/by-accent/uk/upgrades/fill-up-form.wav",
+        "for-a-while": "/audio/by-accent/uk/upgrades/for-a-while.wav",
+        "graduated-last": "/audio/by-accent/uk/upgrades/graduated-last.wav",
+        "handle-stress": "/audio/by-accent/uk/upgrades/handle-stress.wav",
+        "mute-unmute": "/audio/by-accent/uk/upgrades/mute-unmute.wav",
+        "no-more-questions": "/audio/by-accent/uk/upgrades/no-more-questions.wav",
+        "note-on-that": "/audio/by-accent/uk/upgrades/note-on-that.wav",
+        "open-close-lights": "/audio/by-accent/uk/upgrades/open-close-lights.wav",
+        "repeat-again": "/audio/by-accent/uk/upgrades/repeat-again.wav",
+        "revert-back": "/audio/by-accent/uk/upgrades/revert-back.wav",
+        "same-concern": "/audio/by-accent/uk/upgrades/same-concern.wav",
+        "story-ending": "/audio/by-accent/uk/upgrades/story-ending.wav",
+        "take-dinner": "/audio/by-accent/uk/upgrades/take-dinner.wav",
+        "where-do-you-stay": "/audio/by-accent/uk/upgrades/where-do-you-stay.wav"
+      },
+      "shadowing": {
+        "interview-intro": {
+          "0": "/audio/by-accent/uk/shadowing/interview-intro/line-0.wav",
+          "1": "/audio/by-accent/uk/shadowing/interview-intro/line-1.wav",
+          "2": "/audio/by-accent/uk/shadowing/interview-intro/line-2.wav",
+          "3": "/audio/by-accent/uk/shadowing/interview-intro/line-3.wav"
+        }
+      }
+    }
   }
 }
