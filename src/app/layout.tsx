@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { AppSplash } from "@/components/AppSplash";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
 
@@ -62,6 +63,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen bg-[#F6F3EC] font-sans text-[#0B1324] antialiased transition-colors duration-200 selection:bg-[#EFE4C6] selection:text-[#0B162C] dark:bg-[#050914] dark:text-[#F4F2EC] dark:selection:bg-[#C9A962]/25 dark:selection:text-[#F6EED9]">
+        <AppSplash />
         <ServiceWorkerRegistrar />
         {children}
       </body>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   DAILY_LIMITS,
+  getNextUtcResetIso,
   isPersistentRateLimitEnabled,
   peekDailyLimit,
 } from "@/lib/rate-limit";
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
     liveCallsLimit: live.limit,
     teleprompterScoresRemaining: tpScore.remaining,
     teleprompterScoresLimit: tpScore.limit,
+    resetAt: getNextUtcResetIso(),
     persistent: isPersistentRateLimitEnabled(),
   });
 }

@@ -54,7 +54,7 @@ export function CallStage({
   onSendQuickPrompt,
   onEndCall,
 }: CallStageProps) {
-  const [showCaptions, setShowCaptions] = useState(true);
+  const [showCaptions, setShowCaptions] = useState(false);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const autoEndedRef = useRef(false);
 
@@ -214,6 +214,15 @@ export function CallStage({
             Speak for 2–5 min, then tap End &amp; See Feedback for your 0–100
             score (10 min max).
           </p>
+          {!showCaptions && (
+            <p className="pt-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-3 py-1 text-[11px] font-semibold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/10 dark:text-[#E2CB92]">
+                <CaptionsOff className="h-3.5 w-3.5" />
+                Listening-only mode — tap Captions below anytime if you need
+                text.
+              </span>
+            </p>
+          )}
         </div>
 
         {/* Live Captions */}

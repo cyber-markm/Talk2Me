@@ -8,6 +8,7 @@ import {
   Briefcase,
   ChevronDown,
   ChevronUp,
+  Clock,
   Eye,
   Flame,
   Gauge,
@@ -34,6 +35,7 @@ import {
   NATIVE_LANGUAGE_OPTIONS,
   resolveNativeLanguage,
 } from "@/lib/languages";
+import { formatResetTimeInfo } from "@/lib/reset-time";
 import {
   CONVERSATION_CATEGORIES,
   CONVERSATION_SCENARIOS,
@@ -57,6 +59,7 @@ interface SetupPanelProps {
   isOnline: boolean;
   liveCallsRemaining: number | null;
   liveCallsLimit: number;
+  limitsResetAt: string | null;
   onOpenSupport: () => void;
   errorMessage: string | null;
 }
@@ -102,9 +105,21 @@ export function SetupPanel({
   isOnline,
   liveCallsRemaining,
   liveCallsLimit,
+  limitsResetAt,
   onOpenSupport,
   errorMessage,
 }: SetupPanelProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const dailyLimitReached = isOnline && liveCallsRemaining === 0;
+
+  useEffect(() => {
+    if (!dailyLimitReached || !limitsResetAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [dailyLimitReached, limitsResetAt]);
+
+  const resetInfo = formatResetTimeInfo(limitsResetAt, nowMs);
   const [showJobDetails, setShowJobDetails] = useState(
     Boolean(
       config.targetRole || config.jobDescription || config.candidateBackground
@@ -401,13 +416,81 @@ export function SetupPanel({
 
         <button
           type="button"
-          onClick={isOnline ? onStartDailyChallenge : onOpenOfflineInterview}
+          onClick={
+            !isOnline
+              ? onOpenOfflineInterview
+              : dailyLimitReached
+                ? onOpenSoundDrills
+                : onStartDailyChallenge
+          }
           className="gold-shimmer inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-4 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
         >
-          <Mic className="h-3.5 w-3.5" />
-          {isOnline ? "Today's 3-Min Practice" : "Offline Interview"}
+          {dailyLimitReached ? (
+            <AudioWaveform className="h-3.5 w-3.5" />
+          ) : (
+            <Mic className="h-3.5 w-3.5" />
+          )}
+          {!isOnline
+            ? "Offline Interview"
+            : dailyLimitReached
+              ? "Practice Sound Drills"
+              : "Today's 3-Min Practice"}
         </button>
       </div>
+
+      {/* Daily Limit Reached Banner */}
+      {dailyLimitReached && (
+        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] p-4 dark:!border-[#C9A962]/35 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FBF6E8] text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/12 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+              <Clock className="h-4.5 w-4.5" />
+            </div>
+            <div className="space-y-0.5 text-sm">
+              <p className="font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                You&apos;ve used all {liveCallsLimit} free AI calls for today
+              </p>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+                {resetInfo ? (
+                  <>
+                    Come back at{" "}
+                    <strong className="text-[#8C6B23] dark:text-[#D8BE82]">
+                      {resetInfo.localTime}
+                    </strong>{" "}
+                    ({resetInfo.countdown}) — your daily calls refresh
+                    automatically.
+                  </>
+                ) : (
+                  "Your daily free AI calls refresh automatically tomorrow."
+                )}{" "}
+                Meanwhile, practice unlimited with the modes below:
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onOpenSoundDrills}
+              className="inline-flex items-center justify-center rounded-xl bg-[#0B162C] px-3.5 py-2 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            >
+              Sound Drills
+            </button>
+            <button
+              type="button"
+              onClick={onOpenTeleprompter}
+              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            >
+              Teleprompter
+            </button>
+            <button
+              type="button"
+              onClick={onOpenOfflineInterview}
+              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            >
+              Offline Interview
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile PWA Install Prompt (hidden on desktop / already installed) */}
       <InstallAppBanner />
@@ -1073,10 +1156,12 @@ export function SetupPanel({
           </div>
           {isOnline && (
             <p className="pl-5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {liveCallsRemaining === 0 ? (
+              {dailyLimitReached ? (
                 <>
-                  Today&apos;s free AI calls used up — try Teleprompter, Sound
-                  Drills, or Offline Interview, or{" "}
+                  {resetInfo
+                    ? `Free AI calls refresh at ${resetInfo.localTime} (${resetInfo.countdown})`
+                    : "Today's free AI calls used up — refreshes tomorrow"}{" "}
+                  ·{" "}
                   <button
                     type="button"
                     onClick={onOpenSupport}
@@ -1084,7 +1169,6 @@ export function SetupPanel({
                   >
                     support the creator
                   </button>
-                  .
                 </>
               ) : (
                 <>
@@ -1104,6 +1188,7 @@ export function SetupPanel({
 
         <button
           type="button"
+          disabled={dailyLimitReached}
           onClick={
             isOnline
               ? onStartCall
@@ -1111,16 +1196,26 @@ export function SetupPanel({
                 ? onOpenOfflineInterview
                 : onOpenTeleprompter
           }
-          className="gold-shimmer inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-7 py-3 text-sm font-extrabold text-[#F6F3EC] shadow-sm transition hover:bg-[#132242] active:scale-[0.98] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B] sm:w-auto"
+          className="gold-shimmer inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-7 py-3 text-sm font-extrabold text-[#F6F3EC] shadow-sm transition hover:bg-[#132242] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-[#0B162C] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B] dark:disabled:hover:bg-[#D8BE82] sm:w-auto"
         >
-          {isOnline ? <Mic className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
+          {dailyLimitReached ? (
+            <Clock className="h-4 w-4" />
+          ) : isOnline ? (
+            <Mic className="h-4 w-4" />
+          ) : (
+            <WifiOff className="h-4 w-4" />
+          )}
           {!isOnline
             ? config.mode === "interview"
               ? "Practice Offline"
               : "Open Teleprompter"
-            : config.mode === "interview"
-              ? "Start Interview"
-              : "Start Speaking"}
+            : dailyLimitReached
+              ? resetInfo
+                ? `Back at ${resetInfo.shortTime}`
+                : "Limit Reached"
+              : config.mode === "interview"
+                ? "Start Interview"
+                : "Start Speaking"}
         </button>
       </div>
 

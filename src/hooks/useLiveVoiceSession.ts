@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
+import { formatResetTimeInfo } from "@/lib/reset-time";
 import type {
   LiveSessionResponse,
   SessionConfig,
@@ -350,9 +351,19 @@ export function useLiveVoiceSession() {
 
         const payload = (await res.json()) as Partial<LiveSessionResponse> & {
           error?: string;
+          code?: string;
+          resetAt?: string;
         };
 
         if (!res.ok || !payload.interactionId || !payload.authToken) {
+          if (payload.code === "DAILY_LIMIT_REACHED") {
+            const resetInfo = formatResetTimeInfo(payload.resetAt);
+            if (resetInfo) {
+              throw new Error(
+                `You've reached today's free AI call limit. Come back at ${resetInfo.fullText} — meanwhile, Teleprompter, Sound Drills, Phrasebook & Offline Interviews are always available!`
+              );
+            }
+          }
           throw new Error(
             payload.error || "Could not create a live voice session."
           );

@@ -84,6 +84,7 @@ export default function HomePage() {
     null
   );
   const [liveCallsLimit, setLiveCallsLimit] = useState<number>(5);
+  const [limitsResetAt, setLimitsResetAt] = useState<string | null>(null);
   const [hasConsented, setHasConsented] = useState(false);
   const [showConsentModal, setShowConsentModal] = useState(false);
   const [pendingAction, setPendingAction] = useState<
@@ -112,12 +113,19 @@ export default function HomePage() {
     fetch("/api/limits")
       .then((res) => res.json())
       .then(
-        (data: { liveCallsRemaining?: number; liveCallsLimit?: number }) => {
+        (data: {
+          liveCallsRemaining?: number;
+          liveCallsLimit?: number;
+          resetAt?: string;
+        }) => {
           if (typeof data.liveCallsRemaining === "number") {
             setLiveCallsRemaining(data.liveCallsRemaining);
           }
           if (typeof data.liveCallsLimit === "number") {
             setLiveCallsLimit(data.liveCallsLimit);
+          }
+          if (typeof data.resetAt === "string") {
+            setLimitsResetAt(data.resetAt);
           }
         }
       )
@@ -574,6 +582,7 @@ export default function HomePage() {
             isOnline={isOnline}
             liveCallsRemaining={liveCallsRemaining}
             liveCallsLimit={liveCallsLimit}
+            limitsResetAt={limitsResetAt}
             onOpenSupport={() => setShowSupportModal(true)}
             errorMessage={live.errorMessage}
           />

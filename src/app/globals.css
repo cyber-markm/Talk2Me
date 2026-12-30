@@ -215,6 +215,20 @@ html.dark .glass-interactive:hover {
   transform-origin: center;
 }
 
+@keyframes splash-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-splash-progress {
+  transform-origin: left center;
+  animation: splash-progress 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* Clean Midnight Navy & Slate scrollbars */
 ::-webkit-scrollbar {
   width: 7px;

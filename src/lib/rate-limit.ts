@@ -58,16 +58,23 @@ function utcDayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+export function getNextUtcResetIso(now = new Date()): string {
+  return new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() + 1,
+      0,
+      0,
+      0,
+      0
+    )
+  ).toISOString();
+}
+
 function secondsUntilNextUtcDay(): number {
   const now = new Date();
-  const next = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate() + 1,
-    0,
-    0,
-    0
-  );
+  const next = Date.parse(getNextUtcResetIso(now));
   return Math.max(60, Math.ceil((next - now.getTime()) / 1000));
 }
 
@@ -269,6 +276,8 @@ export function rateLimitResponse(result: RateLimitResult) {
       code: isDaily ? "DAILY_LIMIT_REACHED" : "RATE_LIMITED",
       remainingDaily: result.remainingDaily,
       dailyLimit: result.dailyLimit,
+      retryAfterSeconds: result.retryAfterSeconds,
+      resetAt: getNextUtcResetIso(),
     },
     {
       status: 429,
