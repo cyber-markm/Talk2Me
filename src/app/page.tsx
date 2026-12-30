@@ -20,13 +20,16 @@ import { DailyWarmupModal } from "@/components/DailyWarmupModal";
 import { FeedbackCard } from "@/components/FeedbackCard";
 import { HistoryList } from "@/components/HistoryList";
 import { OfflineInterviewStage } from "@/components/OfflineInterviewStage";
+import { OnboardingModal } from "@/components/OnboardingModal";
 import { PhraseUpgradesStage } from "@/components/PhraseUpgradesStage";
 import { PhrasebookDrawer } from "@/components/PhrasebookDrawer";
+import { QuizGameStage } from "@/components/QuizGameStage";
 import { SetupPanel } from "@/components/SetupPanel";
 import { ShadowingStage } from "@/components/ShadowingStage";
 import { SoundDrillsStage } from "@/components/SoundDrillsStage";
 import { SupportModal } from "@/components/SupportModal";
 import { TeleprompterStage } from "@/components/TeleprompterStage";
+import { ThirtyDayStage } from "@/components/ThirtyDayStage";
 import { useLiveVoiceSession } from "@/hooks/useLiveVoiceSession";
 import {
   EMPTY_STREAK,
@@ -35,16 +38,22 @@ import {
   addXp,
   completeDailyQuest,
   emptyDailyQuests,
+  hasCompletedOnboarding,
   isWarmupDoneToday,
+  loadCompletedProgramDays,
   loadDailyQuests,
   loadPhrasebook,
   loadSfxEnabled,
   loadStreak,
+  loadUserPreferences,
   loadXpData,
+  markOnboardingDone,
   recordPracticeToday,
   savePhrasebook,
   saveSfxEnabled,
+  saveUserPreferences,
   togglePhrasebookItem,
+  toggleProgramDay,
 } from "@/lib/local-progress";
 import {
   playLevelUpChime,
@@ -57,8 +66,9 @@ import {
   SAMPLE_TRANSCRIPT,
 } from "@/lib/sample-feedback";
 import { resolveNativeLanguage } from "@/lib/languages";
-import { CONVERSATION_SCENARIOS, getScenarioByConfig } from "@/lib/scenarios";
+import { CONVERSATION_SCENARIOS, INTERVIEW_TRACKS, getScenarioByConfig } from "@/lib/scenarios";
 import { SUPPORT_CONFIG } from "@/lib/support";
+import type { ProgramTaskTarget } from "@/lib/thirty-day-plan";
 import type {
   AppView,
   DailyQuestId,
@@ -71,6 +81,7 @@ import type {
   StreakData,
   TeleprompterFeedback,
   TranscriptEntry,
+  UserPreferences,
   XpData,
 } from "@/lib/types";
 
@@ -100,6 +111,11 @@ export default function HomePage() {
   const [dailyQuests, setDailyQuests] =
     useState<DailyQuestProgress>(emptyDailyQuests);
   const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [completedProgramDays, setCompletedProgramDays] = useState<number[]>(
+    []
+  );
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [returnView, setReturnView] = useState<AppView | null>(null);
   const [confettiKey, setConfettiKey] = useState(0);
   const [xpToast, setXpToast] = useState<{
     label: string;
@@ -175,8 +191,29 @@ export default function HomePage() {
       setXpData(loadXpData());
       setDailyQuests(loadDailyQuests());
       setSfxEnabled(loadSfxEnabled());
+      setCompletedProgramDays(loadCompletedProgramDays());
       setPhrasebook(loadPhrasebook());
       setWarmupDoneToday(isWarmupDoneToday());
+      const savedPrefs = loadUserPreferences();
+      if (savedPrefs) {
+        setConfig((prev) => ({
+          ...prev,
+          accentId: savedPrefs.accentId,
+          nativeLanguage: savedPrefs.nativeLanguage,
+          cebuanoCoaching: true,
+          mode: savedPrefs.goal === "interview" ? "interview" : "conversation",
+          scenarioId:
+            savedPrefs.goal === "interview"
+              ? INTERVIEW_TRACKS[0].id
+              : savedPrefs.goal === "work"
+                ? CONVERSATION_SCENARIOS.find((s) => s.tag === "Work")?.id ??
+                  CONVERSATION_SCENARIOS[0].id
+                : CONVERSATION_SCENARIOS[0].id,
+        }));
+      }
+      if (!hasCompletedOnboarding()) {
+        setShowOnboarding(true);
+      }
       setHasConsented(
         localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted_v1"
       );
@@ -430,6 +467,110 @@ export default function HomePage() {
     },
     [showXpBanner]
   );
+
+  const handleBackFromSubView = useCallback(() => {
+    if (returnView) {
+      const target = returnView;
+      setReturnView(null);
+      setView(target);
+      return;
+    }
+    setView("setup");
+  }, [returnView]);
+
+  const handleToggleProgramDayComplete = useCallback(
+    (day: number) => {
+      const { days, completedNow } = toggleProgramDay(day);
+      setCompletedProgramDays(days);
+      if (!completedNow) {
+        playTapChime();
+        return;
+      }
+      setStreak(recordPracticeToday());
+      const q = completeDailyQuest("drill", 50);
+      setDailyQuests(q.quests);
+      const isMilestone = day === 7 || day === 14 || day === 21 || day === 30;
+      if (q.newlyCompleted) {
+        setXpData(q.xp);
+        if (q.leveledUp || isMilestone) {
+          playLevelUpChime();
+        } else {
+          playSuccessChime();
+        }
+        setConfettiKey((k) => k + 1);
+        showXpBanner(
+          q.leveledUp
+            ? `Level Up! Lv. ${q.xp.level} ${q.xp.rankTitle} · Day ${day} Done!`
+            : isMilestone
+              ? `Milestone Unlocked! Day ${day} Complete (+50 XP)`
+              : `+50 XP · Day ${day} Complete!`,
+          q.leveledUp || isMilestone
+        );
+      } else {
+        const bonus = addXp(50);
+        setXpData(bonus.xp);
+        if (bonus.leveledUp || isMilestone) {
+          playLevelUpChime();
+        } else {
+          playSuccessChime();
+        }
+        setConfettiKey((k) => k + 1);
+        showXpBanner(
+          bonus.leveledUp
+            ? `Level Up! Lv. ${bonus.xp.level} ${bonus.xp.rankTitle} · Day ${day} Done!`
+            : isMilestone
+              ? `Milestone Unlocked! Day ${day} Complete (+50 XP)`
+              : `+50 XP · Day ${day} Complete!`,
+          bonus.leveledUp || isMilestone
+        );
+      }
+    },
+    [showXpBanner]
+  );
+
+  const handleLaunchProgramTask = useCallback(
+    (target: ProgramTaskTarget) => {
+      if (target === "warmup") {
+        setShowWarmupModal(true);
+        return;
+      }
+      setReturnView("thirty-day");
+      setView(target);
+    },
+    []
+  );
+
+  const handleCompleteOnboarding = useCallback(
+    (prefs: UserPreferences, startProgramDay1: boolean) => {
+      saveUserPreferences(prefs);
+      markOnboardingDone();
+      setConfig((prev) => ({
+        ...prev,
+        accentId: prefs.accentId,
+        nativeLanguage: prefs.nativeLanguage,
+        cebuanoCoaching: true,
+        mode: prefs.goal === "interview" ? "interview" : "conversation",
+        scenarioId:
+          prefs.goal === "interview"
+            ? INTERVIEW_TRACKS[0].id
+            : prefs.goal === "work"
+              ? CONVERSATION_SCENARIOS.find((s) => s.tag === "Work")?.id ??
+                CONVERSATION_SCENARIOS[0].id
+              : CONVERSATION_SCENARIOS[0].id,
+      }));
+      setShowOnboarding(false);
+      playSuccessChime();
+      if (startProgramDay1) {
+        setView("thirty-day");
+      }
+    },
+    []
+  );
+
+  const handleSkipOnboarding = useCallback(() => {
+    markOnboardingDone();
+    setShowOnboarding(false);
+  }, []);
 
   // If the live session failed before staying active, return cleanly to setup with error shown
   useEffect(() => {
@@ -709,6 +850,7 @@ export default function HomePage() {
             streak={streak}
             xpData={xpData}
             dailyQuests={dailyQuests}
+            completedProgramDays={completedProgramDays}
             sfxEnabled={sfxEnabled}
             onToggleSfx={handleToggleSfx}
             onChange={(next) => {
@@ -720,8 +862,22 @@ export default function HomePage() {
             onOpenTeleprompter={handleOpenTeleprompter}
             onOpenOfflineInterview={handleOpenOfflineInterview}
             onOpenSoundDrills={handleOpenSoundDrills}
-            onOpenPhraseUpgrades={() => setView("phrase-upgrades")}
-            onOpenShadowing={() => setView("shadowing")}
+            onOpenPhraseUpgrades={() => {
+              setReturnView(null);
+              setView("phrase-upgrades");
+            }}
+            onOpenShadowing={() => {
+              setReturnView(null);
+              setView("shadowing");
+            }}
+            onOpenQuiz={() => {
+              setReturnView(null);
+              setView("quiz");
+            }}
+            onOpenThirtyDay={() => {
+              setReturnView(null);
+              setView("thirty-day");
+            }}
             onOpenWarmup={() => setShowWarmupModal(true)}
             warmupDoneToday={warmupDoneToday}
             onPreviewSample={handlePreviewSample}
@@ -736,6 +892,51 @@ export default function HomePage() {
           />
         )}
 
+        {view === "thirty-day" && (
+          <ThirtyDayStage
+            completedDays={completedProgramDays}
+            nativeLanguage={resolveNativeLanguage(config)}
+            onChangeNativeLanguage={(lang: NativeLanguageId) =>
+              setConfig((prev) => ({
+                ...prev,
+                nativeLanguage: lang,
+                cebuanoCoaching: true,
+              }))
+            }
+            onToggleDayComplete={handleToggleProgramDayComplete}
+            onLaunchTask={handleLaunchProgramTask}
+            onBack={() => {
+              setReturnView(null);
+              setView("setup");
+            }}
+          />
+        )}
+
+        {view === "quiz" && (
+          <QuizGameStage
+            nativeLanguage={resolveNativeLanguage(config)}
+            savedPhrases={savedPhrases}
+            onChangeNativeLanguage={(lang: NativeLanguageId) =>
+              setConfig((prev) => ({
+                ...prev,
+                nativeLanguage: lang,
+                cebuanoCoaching: true,
+              }))
+            }
+            onBack={handleBackFromSubView}
+            onFinishRound={(score, total, modeLabel) =>
+              rewardPractice(
+                "drill",
+                40,
+                `${modeLabel}: ${score}/${total}!`,
+                score >= 6
+              )
+            }
+            onTogglePhrasebookItem={handleTogglePhrasebookItem}
+            onOpenPhrasebook={() => setShowPhrasebook(true)}
+          />
+        )}
+
         {view === "phrase-upgrades" && (
           <PhraseUpgradesStage
             nativeLanguage={resolveNativeLanguage(config)}
@@ -747,7 +948,7 @@ export default function HomePage() {
                 cebuanoCoaching: true,
               }))
             }
-            onBack={() => setView("setup")}
+            onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Native Upgrades Practiced!")
             }
@@ -761,7 +962,7 @@ export default function HomePage() {
             initialTrackId={
               config.mode === "interview" ? config.scenarioId : "bpo-csr"
             }
-            onBack={() => setView("setup")}
+            onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("speak", 60, "Interview Practice Done!")
             }
@@ -779,7 +980,7 @@ export default function HomePage() {
                 cebuanoCoaching: true,
               }))
             }
-            onBack={() => setView("setup")}
+            onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Dialogue Practiced!")
             }
@@ -802,7 +1003,7 @@ export default function HomePage() {
                 cebuanoCoaching: true,
               }))
             }
-            onBack={() => setView("setup")}
+            onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Sound Drill Complete!")
             }
@@ -824,7 +1025,7 @@ export default function HomePage() {
             apiConfigured={apiConfigured}
             isOnline={isOnline}
             streakDays={streak.currentStreak}
-            onBack={() => setView("setup")}
+            onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("speak", 60, "Teleprompter Take Done!")
             }
@@ -946,6 +1147,16 @@ export default function HomePage() {
         </footer>
       )}
 
+      {/* First-Time Welcome Setup Modal */}
+      {showOnboarding && (
+        <OnboardingModal
+          initialAccentId={config.accentId}
+          initialLanguage={resolveNativeLanguage(config)}
+          onComplete={handleCompleteOnboarding}
+          onSkip={handleSkipOnboarding}
+        />
+      )}
+
       {/* Daily 2-Min Offline Warm-Up Modal */}
       {showWarmupModal && (
         <DailyWarmupModal
@@ -1021,6 +1232,7 @@ export default function HomePage() {
           sessions={sessions}
           streak={streak}
           xpData={xpData}
+          completedProgramDays={completedProgramDays}
           phrasebookCount={phrasebook.length}
           warmupDoneToday={warmupDoneToday}
           onImportSuccess={reloadLocalData}

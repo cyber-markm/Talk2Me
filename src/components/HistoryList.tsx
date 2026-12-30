@@ -4,11 +4,14 @@ import { useRef, useState } from "react";
 import {
   Award,
   Bookmark,
+  CalendarDays,
   CheckCircle2,
   Clock,
   Download,
   Flame,
+  Loader2,
   Mic,
+  Share2,
   Trash2,
   TrendingUp,
   Trophy,
@@ -22,12 +25,14 @@ import {
   importUserBackup,
 } from "@/lib/local-progress";
 import { getScenarioByConfig } from "@/lib/scenarios";
+import { shareOrDownloadProgressCard } from "@/lib/share-card";
 import type { SavedSession, StreakData, XpData } from "@/lib/types";
 
 interface HistoryListProps {
   sessions: SavedSession[];
   streak: StreakData;
   xpData: XpData;
+  completedProgramDays: number[];
   phrasebookCount: number;
   warmupDoneToday: boolean;
   onImportSuccess: () => void;
@@ -56,6 +61,7 @@ export function HistoryList({
   sessions,
   streak,
   xpData,
+  completedProgramDays,
   phrasebookCount,
   warmupDoneToday,
   onImportSuccess,
@@ -69,6 +75,8 @@ export function HistoryList({
     ok: boolean;
     text: string;
   } | null>(null);
+  const [sharingCard, setSharingCard] = useState(false);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Weekly practice dots (last 7 local days)
@@ -169,9 +177,51 @@ export function HistoryList({
       unlocked: (bestScore ?? 0) >= 80,
       icon: Award,
     },
+    {
+      id: "plan-week-1",
+      label: "30-Day Starter",
+      desc: "7/30 days",
+      unlocked: completedProgramDays.length >= 7,
+      icon: CalendarDays,
+    },
+    {
+      id: "plan-30",
+      label: "30-Day Grad",
+      desc: "30/30 days",
+      unlocked: completedProgramDays.length >= 30,
+      icon: Trophy,
+    },
   ];
 
   const unlockedCount = badges.filter((b) => b.unlocked).length;
+
+  const handleShareProgressCard = async () => {
+    setSharingCard(true);
+    setShareStatus(null);
+    try {
+      const outcome = await shareOrDownloadProgressCard({
+        level: xpData.level,
+        rankTitle: xpData.rankTitle,
+        totalXp: xpData.totalXp,
+        currentStreak: streak.currentStreak,
+        bestStreak: streak.bestStreak,
+        totalSessions: streak.totalSessions,
+        programDaysDone: completedProgramDays.length,
+        phrasebookCount,
+        last7Active: last7Days.map((d) => d.active),
+        unlockedBadges: badges.filter((b) => b.unlocked).map((b) => b.label),
+      });
+      setShareStatus(
+        outcome === "shared"
+          ? "Progress card shared!"
+          : "Progress card PNG downloaded!"
+      );
+    } catch {
+      setShareStatus("Could not generate progress card right now.");
+    } finally {
+      setSharingCard(false);
+    }
+  };
 
   const handleExport = () => {
     try {
@@ -306,6 +356,30 @@ export function HistoryList({
                     style={{ width: `${levelInfo.progressPct}%` }}
                   />
                 </div>
+                <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300">
+                    <CalendarDays className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+                    30-Day Program: {completedProgramDays.length} / 30 days
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={sharingCard}
+                  onClick={handleShareProgressCard}
+                  className="btn-3d-gold inline-flex w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-extrabold disabled:opacity-60"
+                >
+                  {sharingCard ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Share2 className="h-3.5 w-3.5" />
+                  )}
+                  {sharingCard ? "Creating PNG Card..." : "Share My Progress Card"}
+                </button>
+                {shareStatus && (
+                  <p className="text-center text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    {shareStatus}
+                  </p>
+                )}
               </div>
 
               {/* Weekly Dots + Stat Tiles */}

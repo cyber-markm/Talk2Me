@@ -177,4 +177,12 @@ export type AppView =
   | "offline-interview"
   | "sound-drills"
   | "phrase-upgrades"
-  | "shadowing";
+  | "shadowing"
+  | "quiz"
+  | "thirty-day";
+
+export interface UserPreferences {
+  goal: "interview" | "work" | "everyday";
+  nativeLanguage: NativeLanguageId;
+  accentId: AccentId;
+}

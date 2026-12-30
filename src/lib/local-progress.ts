@@ -1,9 +1,12 @@
 import type {
+  AccentId,
   DailyQuestId,
   DailyQuestProgress,
+  NativeLanguageId,
   PhrasebookItem,
   SavedTeleprompterScript,
   StreakData,
+  UserPreferences,
   XpData,
 } from "./types";
 
@@ -14,6 +17,9 @@ const WARMUP_KEY = "talk2me_warmup_v1";
 const XP_KEY = "talk2me_xp_v1";
 const QUESTS_KEY = "talk2me_quests_v1";
 const SFX_KEY = "talk2me_sfx_v1";
+const PROGRAM_30DAY_KEY = "talk2me_30day_v1";
+const ONBOARDING_KEY = "talk2me_onboarding_v1";
+const PREFS_KEY = "talk2me_prefs_v1";
 const MAX_PHRASES = 150;
 const MAX_CUSTOM_SCRIPTS = 20;
 
@@ -434,6 +440,117 @@ export function markWarmupDoneToday(): void {
   }
 }
 
+function sanitizeProgramDays(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = new Set<number>();
+  for (const item of raw) {
+    const n = Number(item);
+    if (Number.isInteger(n) && n >= 1 && n <= 30) {
+      valid.add(n);
+    }
+  }
+  return Array.from(valid).sort((a, b) => a - b);
+}
+
+export function loadCompletedProgramDays(): number[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(PROGRAM_30DAY_KEY);
+    if (!raw) return [];
+    return sanitizeProgramDays(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function toggleProgramDay(day: number): {
+  days: number[];
+  completedNow: boolean;
+} {
+  const n = Math.round(day);
+  if (!Number.isInteger(n) || n < 1 || n > 30) {
+    return { days: loadCompletedProgramDays(), completedNow: false };
+  }
+  const current = new Set(loadCompletedProgramDays());
+  let completedNow = false;
+  if (current.has(n)) {
+    current.delete(n);
+    completedNow = false;
+  } else {
+    current.add(n);
+    completedNow = true;
+  }
+  const days = Array.from(current).sort((a, b) => a - b);
+  try {
+    localStorage.setItem(PROGRAM_30DAY_KEY, JSON.stringify(days));
+  } catch {
+    // ignore storage errors
+  }
+  return { days, completedNow };
+}
+
+export function hasCompletedOnboarding(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(ONBOARDING_KEY) === "done_v1";
+  } catch {
+    return true;
+  }
+}
+
+export function markOnboardingDone(): void {
+  try {
+    localStorage.setItem(ONBOARDING_KEY, "done_v1");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const VALID_GOALS = new Set(["interview", "work", "everyday"]);
+const VALID_LANGS = new Set(["bisaya", "tagalog"]);
+const VALID_ACCENTS = new Set(["us", "uk", "au", "ca", "neutral"]);
+
+function sanitizeUserPreferences(raw: unknown): UserPreferences | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj.goal !== "string" ||
+    !VALID_GOALS.has(obj.goal) ||
+    typeof obj.nativeLanguage !== "string" ||
+    !VALID_LANGS.has(obj.nativeLanguage) ||
+    typeof obj.accentId !== "string" ||
+    !VALID_ACCENTS.has(obj.accentId)
+  ) {
+    return null;
+  }
+  return {
+    goal: obj.goal as UserPreferences["goal"],
+    nativeLanguage: obj.nativeLanguage as NativeLanguageId,
+    accentId: obj.accentId as AccentId,
+  };
+}
+
+export function loadUserPreferences(): UserPreferences | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return null;
+    return sanitizeUserPreferences(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function saveUserPreferences(prefs: UserPreferences): void {
+  const clean = sanitizeUserPreferences(prefs);
+  if (!clean) return;
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(clean));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const SESSIONS_KEY = "talk2me_sessions_v1";
 
 export function exportUserBackup(): string {
@@ -465,6 +582,8 @@ export function exportUserBackup(): string {
         warmupDate,
         xp: { totalXp: loadXpData().totalXp },
         quests: loadDailyQuests(),
+        programDays: loadCompletedProgramDays(),
+        prefs: loadUserPreferences(),
       },
     },
     null,
@@ -583,6 +702,18 @@ export function importUserBackup(rawJson: string): {
             xpEarnedToday: Math.max(0, Number(q.xpEarnedToday) || 0),
           })
         );
+      }
+    }
+
+    if (Array.isArray(data.programDays)) {
+      const cleanDays = sanitizeProgramDays(data.programDays);
+      localStorage.setItem(PROGRAM_30DAY_KEY, JSON.stringify(cleanDays));
+    }
+
+    if (data.prefs && typeof data.prefs === "object") {
+      const cleanPrefs = sanitizeUserPreferences(data.prefs);
+      if (cleanPrefs) {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(cleanPrefs));
       }
     }
   } catch {

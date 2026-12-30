@@ -6,10 +6,12 @@ import {
   ArrowRight,
   AudioWaveform,
   Briefcase,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Ear,
   Eye,
   Flame,
   Gauge,
@@ -32,6 +34,7 @@ import { FeedbackSection } from "@/components/FeedbackSection";
 import { Talk2MeCompanion } from "@/components/Talk2MeCompanion";
 import { computeLevelInfo } from "@/lib/local-progress";
 import { playTapChime } from "@/lib/sound-fx";
+import { getNextProgramDay } from "@/lib/thirty-day-plan";
 
 const OFFLINE_ACCENTS: Record<string, string> =
   offlineAudioManifest.accents ?? {};
@@ -61,6 +64,7 @@ interface SetupPanelProps {
   streak: StreakData;
   xpData: XpData;
   dailyQuests: DailyQuestProgress;
+  completedProgramDays: number[];
   sfxEnabled: boolean;
   onToggleSfx: () => void;
   onChange: (next: SessionConfig) => void;
@@ -71,6 +75,8 @@ interface SetupPanelProps {
   onOpenSoundDrills: () => void;
   onOpenPhraseUpgrades: () => void;
   onOpenShadowing: () => void;
+  onOpenQuiz: () => void;
+  onOpenThirtyDay: () => void;
   onOpenWarmup: () => void;
   warmupDoneToday: boolean;
   onPreviewSample: () => void;
@@ -116,6 +122,7 @@ export function SetupPanel({
   streak,
   xpData,
   dailyQuests,
+  completedProgramDays,
   sfxEnabled,
   onToggleSfx,
   onChange,
@@ -126,6 +133,8 @@ export function SetupPanel({
   onOpenSoundDrills,
   onOpenPhraseUpgrades,
   onOpenShadowing,
+  onOpenQuiz,
+  onOpenThirtyDay,
   onOpenWarmup,
   warmupDoneToday,
   onPreviewSample,
@@ -150,6 +159,9 @@ export function SetupPanel({
 
   const resetInfo = formatResetTimeInfo(limitsResetAt, nowMs);
   const levelInfo = computeLevelInfo(xpData.totalXp);
+  const programDoneCount = completedProgramDays.length;
+  const programPct = Math.round((programDoneCount / 30) * 100);
+  const nextProgramDay = getNextProgramDay(completedProgramDays);
   const questsDoneCount =
     Number(dailyQuests.warmup) +
     Number(dailyQuests.drill) +
@@ -554,7 +566,7 @@ export function SetupPanel({
               {
                 id: "drill" as const,
                 title: "Offline Voice Drill",
-                sub: "Drills, Upgrades or Shadowing",
+                sub: "Drills, Quiz, Upgrades or Shadowing",
                 reward: "+30 XP",
                 done: dailyQuests.drill,
                 onClick: onOpenSoundDrills,
@@ -615,6 +627,60 @@ export function SetupPanel({
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Featured 30 Days to Better English Offline Program Card */}
+      <div className="glass-card card-tactile flex flex-col gap-4 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0B162C] text-[#D8BE82] ring-1 ring-[#C9A962]/40 dark:bg-[#162544]">
+            <CalendarDays className="h-6 w-6" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
+                100% Offline · Free
+              </span>
+              <span className="rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+                {programDoneCount === 30
+                  ? "30 / 30 Complete"
+                  : `Day ${nextProgramDay} of 30`}
+              </span>
+            </div>
+            <h2 className="text-base font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+              30 Days to Better English
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Guided 4–6 min daily plan using bundled native audio — sounds,
+              natural swaps, shadowing &amp; interviews.
+            </p>
+            <div className="flex items-center gap-2.5 pt-0.5">
+              <div className="h-2 flex-1 overflow-hidden rounded-full border border-[#E6E0D3] bg-[#F2EFE7] dark:border-[#1E2B45] dark:bg-[#080F1E]">
+                <div
+                  className="h-full rounded-full bg-[#C29F52] transition-all duration-500 dark:bg-[#D8BE82]"
+                  style={{ width: `${Math.max(programDoneCount > 0 ? 4 : 0, programPct)}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-[10px] font-extrabold text-[#8C6B23] dark:text-[#D8BE82]">
+                {programDoneCount}/30
+              </span>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            playTapChime();
+            onOpenThirtyDay();
+          }}
+          className="btn-3d-gold inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-5 py-3 text-xs font-extrabold sm:text-sm"
+        >
+          {programDoneCount === 0
+            ? "Start Day 1"
+            : programDoneCount === 30
+              ? "Review Plan"
+              : `Continue Day ${nextProgramDay}`}
+          <ArrowRight className="h-4 w-4" />
+        </button>
       </div>
 
       {/* Daily Limit Reached Banner */}
@@ -975,6 +1041,40 @@ export function SetupPanel({
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Listen to natural native rhythm, echo each line, and compare
                 your voice (self-practice · no AI score).
+              </p>
+            </div>
+          </button>
+
+          {/* Listening & Swap Quiz */}
+          <button
+            type="button"
+            onClick={() => {
+              playTapChime();
+              onOpenQuiz();
+            }}
+            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left sm:col-span-2"
+          >
+            <div className="flex w-full items-center justify-between">
+              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <Ear className="h-5 w-5" />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  Offline
+                </span>
+                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                  +40 XP
+                </span>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                Listening &amp; Swap Quiz
+                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                Train your ear on tricky word pairs and swap Filipino-English
+                habits with instant combo streaks using bundled native audio.
               </p>
             </div>
           </button>
