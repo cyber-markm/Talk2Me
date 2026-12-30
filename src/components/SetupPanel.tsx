@@ -121,12 +121,33 @@ export function SetupPanel({
   const [loadingAccentId, setLoadingAccentId] = useState<AccentId | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewBlobCacheRef = useRef<Map<AccentId, string>>(new Map());
+  const previewSeqRef = useRef(0);
+
+  const SILENT_WAV_DATA_URI =
+    "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
+
+  const getPreviewAudioElement = () => {
+    if (!previewAudioRef.current) {
+      const el = new Audio();
+      el.preload = "auto";
+      el.setAttribute("playsinline", "");
+      previewAudioRef.current = el;
+    }
+    return previewAudioRef.current;
+  };
 
   const stopPreview = () => {
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      previewAudioRef.current.currentTime = 0;
-      previewAudioRef.current = null;
+    previewSeqRef.current += 1;
+    const el = previewAudioRef.current;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      try {
+        el.currentTime = 0;
+      } catch {
+        // ignore if not ready
+      }
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -142,8 +163,13 @@ export function SetupPanel({
   useEffect(() => {
     const cache = previewBlobCacheRef.current;
     return () => {
-      if (previewAudioRef.current) {
-        previewAudioRef.current.pause();
+      previewSeqRef.current += 1;
+      const el = previewAudioRef.current;
+      if (el) {
+        el.onended = null;
+        el.onerror = null;
+        el.pause();
+        el.removeAttribute("src");
         previewAudioRef.current = null;
       }
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -158,7 +184,8 @@ export function SetupPanel({
     };
   }, []);
 
-  const playBrowserFallback = (accent: AccentOption) => {
+  const playBrowserFallback = (accent: AccentOption, seq: number) => {
+    if (seq !== previewSeqRef.current) return;
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setLoadingAccentId(null);
       setPreviewingAccentId(null);
@@ -177,14 +204,20 @@ export function SetupPanel({
         v.lang.toLowerCase().startsWith("en-")
       );
       if (exact || english) utterance.voice = exact ?? english ?? null;
-      utterance.onend = () => setPreviewingAccentId(null);
-      utterance.onerror = () => setPreviewingAccentId(null);
+      utterance.onend = () => {
+        if (seq === previewSeqRef.current) setPreviewingAccentId(null);
+      };
+      utterance.onerror = () => {
+        if (seq === previewSeqRef.current) setPreviewingAccentId(null);
+      };
       setLoadingAccentId(null);
       setPreviewingAccentId(accent.id);
       window.speechSynthesis.speak(utterance);
     } catch {
-      setLoadingAccentId(null);
-      setPreviewingAccentId(null);
+      if (seq === previewSeqRef.current) {
+        setLoadingAccentId(null);
+        setPreviewingAccentId(null);
+      }
     }
   };
 
@@ -194,29 +227,29 @@ export function SetupPanel({
       return;
     }
     stopPreview();
+    const seq = previewSeqRef.current;
 
     const accent = ACCENTS.find((a) => a.id === accentId) ?? ACCENTS[0];
     if (!isOnline || apiConfigured === false) {
-      playBrowserFallback(accent);
+      playBrowserFallback(accent, seq);
       return;
     }
 
+    const el = getPreviewAudioElement();
+
     const playUrl = (url: string) => {
-      const audio = new Audio(url);
-      previewAudioRef.current = audio;
+      if (seq !== previewSeqRef.current) return;
+      el.onended = () => {
+        if (seq === previewSeqRef.current) setPreviewingAccentId(null);
+      };
+      el.onerror = () => {
+        if (seq === previewSeqRef.current) playBrowserFallback(accent, seq);
+      };
+      el.src = url;
       setLoadingAccentId(null);
       setPreviewingAccentId(accentId);
-      audio.onended = () => {
-        previewAudioRef.current = null;
-        setPreviewingAccentId(null);
-      };
-      audio.onerror = () => {
-        previewAudioRef.current = null;
-        playBrowserFallback(accent);
-      };
-      void audio.play().catch(() => {
-        previewAudioRef.current = null;
-        playBrowserFallback(accent);
+      void el.play().catch(() => {
+        if (seq === previewSeqRef.current) playBrowserFallback(accent, seq);
       });
     };
 
@@ -225,6 +258,20 @@ export function SetupPanel({
       playUrl(cachedUrl);
       return;
     }
+
+    // Unlock persistent HTMLAudioElement synchronously inside the user tap for mobile browsers
+    el.onended = null;
+    el.onerror = null;
+    el.src = SILENT_WAV_DATA_URI;
+    void el
+      .play()
+      .then(() => {
+        if (seq === previewSeqRef.current && el.src === SILENT_WAV_DATA_URI) {
+          el.pause();
+          el.currentTime = 0;
+        }
+      })
+      .catch(() => {});
 
     setLoadingAccentId(accentId);
     try {
@@ -237,7 +284,7 @@ export function SetupPanel({
       previewBlobCacheRef.current.set(accentId, url);
       playUrl(url);
     } catch {
-      playBrowserFallback(accent);
+      playBrowserFallback(accent, seq);
     }
   };
 

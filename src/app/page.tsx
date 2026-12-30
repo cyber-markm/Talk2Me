@@ -752,6 +752,9 @@ export default function HomePage() {
       {showPhrasebook && (
         <PhrasebookDrawer
           items={phrasebook}
+          accentId={config.accentId}
+          apiConfigured={apiConfigured}
+          isOnline={isOnline}
           onToggleMastered={(id) => {
             setPhrasebook((prev) => {
               const next = prev.map((item) =>

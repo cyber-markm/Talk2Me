@@ -77,70 +77,26 @@ export function recordPracticeToday(): StreakData {
   return next;
 }
 
-export const STARTER_PHRASES: PhrasebookItem[] = [
-  {
-    id: "starter-1",
-    kind: "upgrade",
-    original: "I will revert back to you.",
-    phrase: "I'll follow up with you as soon as I have an update.",
-    note: "Sounds much warmer and more natural to global clients and recruiters.",
-    sourceTitle: "Starter Tip",
-    createdAt: 1,
-    mastered: false,
-  },
-  {
-    id: "starter-2",
-    kind: "upgrade",
-    original: "For a while, please.",
-    phrase: "Just a moment, please — I'll check that for you.",
-    note: "Native speakers use 'just a moment' instead of 'for a while' on calls.",
-    sourceTitle: "Starter Tip",
-    createdAt: 2,
-    mastered: false,
-  },
-  {
-    id: "starter-3",
-    kind: "upgrade",
-    original: "Can you repeat again?",
-    phrase: "Could you say that one more time, a bit more slowly?",
-    note: "Clean, polite, and avoids repeating 'repeat' + 'again'.",
-    sourceTitle: "Starter Tip",
-    createdAt: 3,
-    mastered: false,
-  },
-  {
-    id: "starter-4",
-    kind: "upgrade",
-    original: "I'll handle this already.",
-    phrase: "I'll take care of that right away.",
-    note: "Shows ownership clearly in customer calls and work check-ins.",
-    sourceTitle: "Starter Tip",
-    createdAt: 4,
-    mastered: false,
-  },
-  {
-    id: "starter-5",
-    kind: "word",
-    phrase: "What I learned from that experience was...",
-    note: "A confident sentence starter for finishing interview stories strongly.",
-    sourceTitle: "Starter Tip",
-    createdAt: 5,
-    mastered: false,
-  },
-];
-
 export function loadPhrasebook(): PhrasebookItem[] {
-  if (typeof window === "undefined") return STARTER_PHRASES;
+  if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(PHRASEBOOK_KEY);
-    if (!raw) {
-      localStorage.setItem(PHRASEBOOK_KEY, JSON.stringify(STARTER_PHRASES));
-      return STARTER_PHRASES;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = parsed.filter(
+      (item): item is PhrasebookItem =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as PhrasebookItem).id === "string" &&
+        !(item as PhrasebookItem).id.startsWith("starter-")
+    );
+    if (cleaned.length !== parsed.length) {
+      savePhrasebook(cleaned);
     }
-    const parsed = JSON.parse(raw) as PhrasebookItem[];
-    return Array.isArray(parsed) ? parsed : STARTER_PHRASES;
+    return cleaned;
   } catch {
-    return STARTER_PHRASES;
+    return [];
   }
 }
 

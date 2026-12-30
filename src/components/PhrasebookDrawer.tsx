@@ -1,18 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bookmark,
   Check,
+  Loader2,
   Plus,
+  Square,
   Trash2,
   Volume2,
   X,
 } from "lucide-react";
-import type { PhrasebookItem } from "@/lib/types";
+import { getAccentById } from "@/lib/accents";
+import type { AccentId, PhrasebookItem } from "@/lib/types";
+
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 
 interface PhrasebookDrawerProps {
   items: PhrasebookItem[];
+  accentId: AccentId;
+  apiConfigured: boolean | null;
+  isOnline: boolean;
   onToggleMastered: (id: string) => void;
   onDelete: (id: string) => void;
   onAddManual: (phrase: string, note: string) => void;
@@ -23,6 +32,9 @@ type FilterTab = "practice" | "mastered" | "all";
 
 export function PhrasebookDrawer({
   items,
+  accentId,
+  apiConfigured,
+  isOnline,
   onToggleMastered,
   onDelete,
   onAddManual,
@@ -32,6 +44,15 @@ export function PhrasebookDrawer({
   const [showAdd, setShowAdd] = useState(false);
   const [newPhrase, setNewPhrase] = useState("");
   const [newNote, setNewNote] = useState("");
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blobCacheRef = useRef<Map<string, string>>(new Map());
+  const playbackSeqRef = useRef(0);
+
+  const accent = getAccentById(accentId);
+  const usingNaturalVoice = isOnline && apiConfigured !== false;
 
   const filtered = items.filter((item) => {
     if (tab === "practice") return !item.mastered;
@@ -42,16 +63,170 @@ export function PhrasebookDrawer({
   const practiceCount = items.filter((i) => !i.mastered).length;
   const masteredCount = items.filter((i) => i.mastered).length;
 
-  const speakPhrase = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const getAudioElement = () => {
+    if (!audioRef.current) {
+      const el = new Audio();
+      el.preload = "auto";
+      el.setAttribute("playsinline", "");
+      audioRef.current = el;
+    }
+    return audioRef.current;
+  };
+
+  const stopPlayback = () => {
+    playbackSeqRef.current += 1;
+    const el = audioRef.current;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      try {
+        el.currentTime = 0;
+      } catch {
+        // ignore if media not yet ready
+      }
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    setLoadingId(null);
+    setPlayingId(null);
+  };
+
+  useEffect(() => {
+    const cache = blobCacheRef.current;
+    return () => {
+      playbackSeqRef.current += 1;
+      const el = audioRef.current;
+      if (el) {
+        el.onended = null;
+        el.onerror = null;
+        el.pause();
+        el.removeAttribute("src");
+        audioRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, []);
+
+  const playBrowserFallback = (id: string, text: string, seq: number) => {
+    if (seq !== playbackSeqRef.current) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setLoadingId(null);
+      setPlayingId(null);
+      return;
+    }
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "en-US";
+      utterance.lang = accent.languageCode;
       utterance.rate = 0.94;
+      const voices = window.speechSynthesis.getVoices();
+      const match =
+        voices.find(
+          (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
+        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
+      if (match) utterance.voice = match;
+      utterance.onend = () => {
+        if (seq === playbackSeqRef.current) setPlayingId(null);
+      };
+      utterance.onerror = () => {
+        if (seq === playbackSeqRef.current) setPlayingId(null);
+      };
+      setLoadingId(null);
+      setPlayingId(id);
       window.speechSynthesis.speak(utterance);
     } catch {
-      // ignore speech synthesis errors
+      if (seq === playbackSeqRef.current) {
+        setLoadingId(null);
+        setPlayingId(null);
+      }
+    }
+  };
+
+  const speakPhrase = async (item: PhrasebookItem) => {
+    if (playingId === item.id || loadingId === item.id) {
+      stopPlayback();
+      return;
+    }
+
+    stopPlayback();
+    const seq = playbackSeqRef.current;
+
+    if (!usingNaturalVoice) {
+      playBrowserFallback(item.id, item.phrase, seq);
+      return;
+    }
+
+    const cacheKey = `${accentId}:${item.phrase.trim().toLowerCase()}`;
+    const el = getAudioElement();
+
+    const playUrl = (url: string) => {
+      if (seq !== playbackSeqRef.current) return;
+      el.onended = () => {
+        if (seq === playbackSeqRef.current) setPlayingId(null);
+      };
+      el.onerror = () => {
+        if (seq === playbackSeqRef.current) {
+          playBrowserFallback(item.id, item.phrase, seq);
+        }
+      };
+      el.src = url;
+      setLoadingId(null);
+      setPlayingId(item.id);
+      void el.play().catch(() => {
+        if (seq === playbackSeqRef.current) {
+          playBrowserFallback(item.id, item.phrase, seq);
+        }
+      });
+    };
+
+    const cachedUrl = blobCacheRef.current.get(cacheKey);
+    if (cachedUrl) {
+      playUrl(cachedUrl);
+      return;
+    }
+
+    // Prime persistent HTMLAudioElement synchronously inside the user tap so mobile browsers allow playback after fetch
+    el.onended = null;
+    el.onerror = null;
+    el.src = SILENT_WAV_DATA_URI;
+    void el
+      .play()
+      .then(() => {
+        if (seq === playbackSeqRef.current && el.src === SILENT_WAV_DATA_URI) {
+          el.pause();
+          el.currentTime = 0;
+        }
+      })
+      .catch(() => {});
+
+    setLoadingId(item.id);
+    try {
+      const res = await fetch("/api/phrasebook-audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phrase: item.phrase, accentId }),
+      });
+      if (!res.ok) throw new Error("Audio unavailable");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      blobCacheRef.current.set(cacheKey, url);
+      playUrl(url);
+    } catch {
+      playBrowserFallback(item.id, item.phrase, seq);
     }
   };
 
@@ -76,12 +251,17 @@ export function PhrasebookDrawer({
               My Phrasebook
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Saved on your device — works 100% offline
+              {usingNaturalVoice
+                ? `Saved on your device · Natural ${accent.shortLabel} voice`
+                : "Saved on your device — works 100% offline"}
             </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              stopPlayback();
+              onClose();
+            }}
             className="rounded-xl p-2 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
             aria-label="Close phrasebook"
           >
@@ -168,76 +348,98 @@ export function PhrasebookDrawer({
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Bookmark className="h-8 w-8 text-slate-400 dark:text-slate-600" />
               <p className="mt-3 text-sm font-semibold text-[#0B1324] dark:text-[#F4F2EC]">
-                {tab === "mastered"
-                  ? "No mastered phrases yet"
-                  : "All caught up!"}
+                {items.length === 0
+                  ? "Your Phrasebook is empty"
+                  : tab === "mastered"
+                    ? "No mastered phrases yet"
+                    : "All caught up!"}
               </p>
               <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">
-                Upgrades and words to practice from your calls &amp;
-                teleprompter readings show up here automatically.
+                {items.length === 0
+                  ? "Save tricky words from Sound Drills, finish a live call or teleprompter reading, or tap Add above to build your own list."
+                  : "Upgrades and words to practice from your calls & teleprompter readings show up here automatically."}
               </p>
             </div>
           ) : (
-            filtered.map((item) => (
-              <div
-                key={item.id}
-                className="glass-card space-y-2 rounded-2xl p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="rounded-md bg-[#F2EFE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300">
-                    {item.kind === "upgrade" ? "Better Way" : "Practice"} ·{" "}
-                    {item.sourceTitle}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(item.id)}
-                    className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
-                    aria-label="Remove phrase"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+            filtered.map((item) => {
+              const isLoading = loadingId === item.id;
+              const isPlaying = playingId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="glass-card space-y-2 rounded-2xl p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="rounded-md bg-[#F2EFE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300">
+                      {item.kind === "upgrade" ? "Better Way" : "Practice"} ·{" "}
+                      {item.sourceTitle}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (playingId === item.id || loadingId === item.id) {
+                          stopPlayback();
+                        }
+                        onDelete(item.id);
+                      }}
+                      className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                      aria-label="Remove phrase"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
 
-                {item.original && (
-                  <p className="text-xs text-slate-500 line-through dark:text-slate-400">
-                    {item.original}
+                  {item.original && (
+                    <p className="text-xs text-slate-500 line-through dark:text-slate-400">
+                      {item.original}
+                    </p>
+                  )}
+
+                  <p className="text-sm font-bold leading-snug text-[#0B1324] dark:text-[#F4F2EC]">
+                    &ldquo;{item.phrase}&rdquo;
                   </p>
-                )}
 
-                <p className="text-sm font-bold leading-snug text-[#0B1324] dark:text-[#F4F2EC]">
-                  &ldquo;{item.phrase}&rdquo;
-                </p>
+                  {item.note && (
+                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                      {item.note}
+                    </p>
+                  )}
 
-                {item.note && (
-                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {item.note}
-                  </p>
-                )}
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => speakPhrase(item.phrase)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DCD0] bg-[#F9F7F2] px-2.5 py-1.5 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-                  >
-                    <Volume2 className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
-                    Listen
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleMastered(item.id)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
-                      item.mastered
-                        ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200"
-                        : "border-[#E2DCD0] bg-[#F9F7F2] text-[#0B1324] hover:border-emerald-500 hover:text-emerald-700 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-200"
-                    }`}
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    {item.mastered ? "Mastered" : "Mark Done"}
-                  </button>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void speakPhrase(item)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                        isPlaying || isLoading
+                          ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
+                          : "border-[#E2DCD0] bg-[#F9F7F2] text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+                      }`}
+                    >
+                      {isLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8C6B23] dark:text-[#D8BE82]" />
+                      ) : isPlaying ? (
+                        <Square className="h-3 w-3 fill-current text-[#8C6B23] dark:text-[#D8BE82]" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+                      )}
+                      {isLoading ? "Loading..." : isPlaying ? "Stop" : "Listen"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleMastered(item.id)}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                        item.mastered
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200"
+                          : "border-[#E2DCD0] bg-[#F9F7F2] text-[#0B1324] hover:border-emerald-500 hover:text-emerald-700 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-200"
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {item.mastered ? "Mastered" : "Mark Done"}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

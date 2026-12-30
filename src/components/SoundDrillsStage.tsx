@@ -71,12 +71,31 @@ export function SoundDrillsStage({
   const tipLabel = nativeLanguage === "tagalog" ? "Tagalog Tip" : "Bisaya Tip";
   const usingNaturalVoice = isOnline && apiConfigured !== false;
 
+  const SILENT_WAV_DATA_URI =
+    "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
+
+  const getPlaybackAudioElement = () => {
+    if (!playbackAudioRef.current) {
+      const el = new Audio();
+      el.preload = "auto";
+      el.setAttribute("playsinline", "");
+      playbackAudioRef.current = el;
+    }
+    return playbackAudioRef.current;
+  };
+
   const stopPlayback = () => {
     playbackSeqRef.current += 1;
-    if (playbackAudioRef.current) {
-      playbackAudioRef.current.pause();
-      playbackAudioRef.current.currentTime = 0;
-      playbackAudioRef.current = null;
+    const el = playbackAudioRef.current;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      try {
+        el.currentTime = 0;
+      } catch {
+        // ignore if not ready
+      }
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -126,6 +145,10 @@ export function SoundDrillsStage({
     const cache = blobCacheRef.current;
     return () => {
       stopPlayback();
+      if (playbackAudioRef.current) {
+        playbackAudioRef.current.removeAttribute("src");
+        playbackAudioRef.current = null;
+      }
       stopRecording();
       clearAudioUrl();
       cache.forEach((url) => URL.revokeObjectURL(url));
@@ -187,28 +210,25 @@ export function SoundDrillsStage({
     }
 
     const cacheKey = `${accentId}:${activeDeck.id}:${itemKey}:${speechSpeed}`;
+    const el = getPlaybackAudioElement();
 
     const playUrl = (url: string) => {
       if (seq !== playbackSeqRef.current) return;
-      const audio = new Audio(url);
-      playbackAudioRef.current = audio;
-      setLoadingItemKey(null);
-      setPlayingItemKey(itemKey);
-      audio.onended = () => {
+      el.onended = () => {
         if (seq === playbackSeqRef.current) {
-          playbackAudioRef.current = null;
           setPlayingItemKey(null);
         }
       };
-      audio.onerror = () => {
+      el.onerror = () => {
         if (seq === playbackSeqRef.current) {
-          playbackAudioRef.current = null;
           playBrowserFallback(itemKey, fallbackText, seq);
         }
       };
-      void audio.play().catch(() => {
+      el.src = url;
+      setLoadingItemKey(null);
+      setPlayingItemKey(itemKey);
+      void el.play().catch(() => {
         if (seq === playbackSeqRef.current) {
-          playbackAudioRef.current = null;
           playBrowserFallback(itemKey, fallbackText, seq);
         }
       });
@@ -219,6 +239,20 @@ export function SoundDrillsStage({
       playUrl(cachedUrl);
       return;
     }
+
+    // Unlock persistent HTMLAudioElement synchronously inside the user tap for mobile browsers
+    el.onended = null;
+    el.onerror = null;
+    el.src = SILENT_WAV_DATA_URI;
+    void el
+      .play()
+      .then(() => {
+        if (seq === playbackSeqRef.current && el.src === SILENT_WAV_DATA_URI) {
+          el.pause();
+          el.currentTime = 0;
+        }
+      })
+      .catch(() => {});
 
     setLoadingItemKey(itemKey);
     try {
