@@ -1,15 +1,186 @@
 import type {
+  DailyQuestId,
+  DailyQuestProgress,
   PhrasebookItem,
   SavedTeleprompterScript,
   StreakData,
+  XpData,
 } from "./types";
 
 const STREAK_KEY = "talk2me_streak_v1";
 const PHRASEBOOK_KEY = "talk2me_phrasebook_v1";
 const CUSTOM_SCRIPTS_KEY = "talk2me_custom_scripts_v1";
 const WARMUP_KEY = "talk2me_warmup_v1";
+const XP_KEY = "talk2me_xp_v1";
+const QUESTS_KEY = "talk2me_quests_v1";
+const SFX_KEY = "talk2me_sfx_v1";
 const MAX_PHRASES = 150;
 const MAX_CUSTOM_SCRIPTS = 20;
+
+export const LEVEL_THRESHOLDS = [0, 100, 250, 500, 900, 1500] as const;
+const LEVEL_RANKS = [
+  "Starter",
+  "Clear Speaker",
+  "Confident Talker",
+  "Global Communicator",
+  "Fluency Pro",
+  "Master Speaker",
+] as const;
+
+export function computeLevelInfo(totalXp: number): {
+  level: number;
+  rankTitle: string;
+  levelStartXp: number;
+  nextLevelXp: number;
+  progressPct: number;
+} {
+  const safeXp = Math.max(0, Math.round(Number(totalXp) || 0));
+  let idx = 0;
+  for (let i = 0; i < LEVEL_THRESHOLDS.length; i++) {
+    if (safeXp >= LEVEL_THRESHOLDS[i]) idx = i;
+  }
+  const level = idx + 1;
+  const rankTitle = LEVEL_RANKS[idx] ?? LEVEL_RANKS[LEVEL_RANKS.length - 1];
+  const levelStartXp = LEVEL_THRESHOLDS[idx];
+  const isMax = idx >= LEVEL_THRESHOLDS.length - 1;
+  const nextLevelXp = isMax ? levelStartXp + 500 : LEVEL_THRESHOLDS[idx + 1];
+  const span = Math.max(1, nextLevelXp - levelStartXp);
+  const progressPct = Math.max(
+    4,
+    Math.min(100, Math.round(((safeXp - levelStartXp) / span) * 100))
+  );
+  return { level, rankTitle, levelStartXp, nextLevelXp, progressPct };
+}
+
+export const EMPTY_XP: XpData = {
+  totalXp: 0,
+  level: 1,
+  rankTitle: LEVEL_RANKS[0],
+  levelStartXp: 0,
+  nextLevelXp: LEVEL_THRESHOLDS[1],
+  sfxEnabled: true,
+};
+
+export function loadSfxEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(SFX_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function saveSfxEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(SFX_KEY, enabled ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadXpData(): XpData {
+  if (typeof window === "undefined") return EMPTY_XP;
+  try {
+    const raw = localStorage.getItem(XP_KEY);
+    const parsed = raw ? (JSON.parse(raw) as { totalXp?: number }) : {};
+    const totalXp = Math.max(0, Math.round(Number(parsed.totalXp) || 0));
+    const info = computeLevelInfo(totalXp);
+    return {
+      totalXp,
+      level: info.level,
+      rankTitle: info.rankTitle,
+      levelStartXp: info.levelStartXp,
+      nextLevelXp: info.nextLevelXp,
+      sfxEnabled: loadSfxEnabled(),
+    };
+  } catch {
+    return { ...EMPTY_XP, sfxEnabled: loadSfxEnabled() };
+  }
+}
+
+export function addXp(amount: number): { xp: XpData; leveledUp: boolean } {
+  const prev = loadXpData();
+  const gain = Math.max(0, Math.round(amount));
+  const nextTotal = prev.totalXp + gain;
+  const info = computeLevelInfo(nextTotal);
+  const xp: XpData = {
+    totalXp: nextTotal,
+    level: info.level,
+    rankTitle: info.rankTitle,
+    levelStartXp: info.levelStartXp,
+    nextLevelXp: info.nextLevelXp,
+    sfxEnabled: loadSfxEnabled(),
+  };
+  try {
+    localStorage.setItem(XP_KEY, JSON.stringify({ totalXp: nextTotal }));
+  } catch {
+    // ignore storage errors
+  }
+  return { xp, leveledUp: info.level > prev.level };
+}
+
+export function emptyDailyQuests(): DailyQuestProgress {
+  return {
+    date: todayKey(),
+    warmup: false,
+    drill: false,
+    speak: false,
+    xpEarnedToday: 0,
+  };
+}
+
+export function loadDailyQuests(): DailyQuestProgress {
+  if (typeof window === "undefined") return emptyDailyQuests();
+  const today = todayKey();
+  try {
+    const raw = localStorage.getItem(QUESTS_KEY);
+    if (!raw) return emptyDailyQuests();
+    const parsed = JSON.parse(raw) as Partial<DailyQuestProgress>;
+    if (parsed.date !== today) return emptyDailyQuests();
+    return {
+      date: today,
+      warmup: Boolean(parsed.warmup),
+      drill: Boolean(parsed.drill),
+      speak: Boolean(parsed.speak),
+      xpEarnedToday: Math.max(0, Number(parsed.xpEarnedToday) || 0),
+    };
+  } catch {
+    return emptyDailyQuests();
+  }
+}
+
+export function completeDailyQuest(
+  questId: DailyQuestId,
+  xpReward: number
+): {
+  quests: DailyQuestProgress;
+  xp: XpData;
+  newlyCompleted: boolean;
+  leveledUp: boolean;
+} {
+  const current = loadDailyQuests();
+  const alreadyDone = current[questId];
+  if (alreadyDone) {
+    return {
+      quests: current,
+      xp: loadXpData(),
+      newlyCompleted: false,
+      leveledUp: false,
+    };
+  }
+  const nextQuests: DailyQuestProgress = {
+    ...current,
+    [questId]: true,
+    xpEarnedToday: current.xpEarnedToday + Math.max(0, Math.round(xpReward)),
+  };
+  try {
+    localStorage.setItem(QUESTS_KEY, JSON.stringify(nextQuests));
+  } catch {
+    // ignore storage errors
+  }
+  const { xp, leveledUp } = addXp(xpReward);
+  return { quests: nextQuests, xp, newlyCompleted: true, leveledUp };
+}
 
 function todayKey(date = new Date()): string {
   const y = date.getFullYear();
@@ -292,6 +463,8 @@ export function exportUserBackup(): string {
         sessions,
         customScripts: loadCustomScripts(),
         warmupDate,
+        xp: { totalXp: loadXpData().totalXp },
+        quests: loadDailyQuests(),
       },
     },
     null,
@@ -389,6 +562,28 @@ export function importUserBackup(rawJson: string): {
 
     if (typeof data.warmupDate === "string") {
       localStorage.setItem(WARMUP_KEY, data.warmupDate);
+    }
+
+    if (data.xp && typeof data.xp === "object") {
+      const xpObj = data.xp as { totalXp?: unknown };
+      const totalXp = Math.max(0, Math.round(Number(xpObj.totalXp) || 0));
+      localStorage.setItem(XP_KEY, JSON.stringify({ totalXp }));
+    }
+
+    if (data.quests && typeof data.quests === "object") {
+      const q = data.quests as Partial<DailyQuestProgress>;
+      if (typeof q.date === "string") {
+        localStorage.setItem(
+          QUESTS_KEY,
+          JSON.stringify({
+            date: q.date,
+            warmup: Boolean(q.warmup),
+            drill: Boolean(q.drill),
+            speak: Boolean(q.speak),
+            xpEarnedToday: Math.max(0, Number(q.xpEarnedToday) || 0),
+          })
+        );
+      }
     }
   } catch {
     return {

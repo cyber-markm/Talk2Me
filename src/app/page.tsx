@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { CallStage } from "@/components/CallStage";
+import { ConfettiBurst } from "@/components/ConfettiBurst";
 import { ConsentModal } from "@/components/ConsentModal";
 import { DailyWarmupModal } from "@/components/DailyWarmupModal";
 import { FeedbackCard } from "@/components/FeedbackCard";
@@ -29,14 +30,27 @@ import { TeleprompterStage } from "@/components/TeleprompterStage";
 import { useLiveVoiceSession } from "@/hooks/useLiveVoiceSession";
 import {
   EMPTY_STREAK,
+  EMPTY_XP,
   addItemsToPhrasebook,
+  addXp,
+  completeDailyQuest,
+  emptyDailyQuests,
   isWarmupDoneToday,
+  loadDailyQuests,
   loadPhrasebook,
+  loadSfxEnabled,
   loadStreak,
+  loadXpData,
   recordPracticeToday,
   savePhrasebook,
+  saveSfxEnabled,
   togglePhrasebookItem,
 } from "@/lib/local-progress";
+import {
+  playLevelUpChime,
+  playSuccessChime,
+  playTapChime,
+} from "@/lib/sound-fx";
 import {
   SAMPLE_CONFIG,
   SAMPLE_FEEDBACK_REPORT,
@@ -47,6 +61,8 @@ import { CONVERSATION_SCENARIOS, getScenarioByConfig } from "@/lib/scenarios";
 import { SUPPORT_CONFIG } from "@/lib/support";
 import type {
   AppView,
+  DailyQuestId,
+  DailyQuestProgress,
   FeedbackReport,
   NativeLanguageId,
   PhrasebookItem,
@@ -55,6 +71,7 @@ import type {
   StreakData,
   TeleprompterFeedback,
   TranscriptEntry,
+  XpData,
 } from "@/lib/types";
 
 const STORAGE_KEY = "talk2me_sessions_v1";
@@ -79,6 +96,15 @@ export default function HomePage() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [sessions, setSessions] = useState<SavedSession[]>([]);
   const [streak, setStreak] = useState<StreakData>(EMPTY_STREAK);
+  const [xpData, setXpData] = useState<XpData>(EMPTY_XP);
+  const [dailyQuests, setDailyQuests] =
+    useState<DailyQuestProgress>(emptyDailyQuests);
+  const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [confettiKey, setConfettiKey] = useState(0);
+  const [xpToast, setXpToast] = useState<{
+    label: string;
+    leveledUp?: boolean;
+  } | null>(null);
   const [phrasebook, setPhrasebook] = useState<PhrasebookItem[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [showPhrasebook, setShowPhrasebook] = useState(false);
@@ -146,6 +172,9 @@ export default function HomePage() {
   const reloadLocalData = useCallback(() => {
     try {
       setStreak(loadStreak());
+      setXpData(loadXpData());
+      setDailyQuests(loadDailyQuests());
+      setSfxEnabled(loadSfxEnabled());
       setPhrasebook(loadPhrasebook());
       setWarmupDoneToday(isWarmupDoneToday());
       setHasConsented(
@@ -311,6 +340,67 @@ export default function HomePage() {
     }
   }, [launchCall, pendingAction]);
 
+  const showXpBanner = useCallback((label: string, leveledUp = false) => {
+    setXpToast({ label, leveledUp });
+    window.setTimeout(() => {
+      setXpToast((curr) => (curr?.label === label ? null : curr));
+    }, 3200);
+  }, []);
+
+  const rewardPractice = useCallback(
+    (
+      questId: DailyQuestId,
+      questXp: number,
+      label: string,
+      forceConfetti = false
+    ) => {
+      setStreak(recordPracticeToday());
+      const q = completeDailyQuest(questId, questXp);
+      setDailyQuests(q.quests);
+      if (q.newlyCompleted) {
+        setXpData(q.xp);
+        if (q.leveledUp) {
+          playLevelUpChime();
+          setConfettiKey((k) => k + 1);
+          showXpBanner(
+            `Level Up! Lv. ${q.xp.level} ${q.xp.rankTitle} (+${questXp} XP)`,
+            true
+          );
+        } else {
+          playSuccessChime();
+          setConfettiKey((k) => k + 1);
+          showXpBanner(`+${questXp} XP · Quest Complete!`, false);
+        }
+      } else {
+        const bonus = addXp(15);
+        setXpData(bonus.xp);
+        if (bonus.leveledUp) {
+          playLevelUpChime();
+          setConfettiKey((k) => k + 1);
+          showXpBanner(
+            `Level Up! Lv. ${bonus.xp.level} ${bonus.xp.rankTitle} (+15 XP)`,
+            true
+          );
+        } else {
+          playSuccessChime();
+          if (forceConfetti) setConfettiKey((k) => k + 1);
+          showXpBanner(`+15 XP · ${label}`, false);
+        }
+      }
+    },
+    [showXpBanner]
+  );
+
+  const handleToggleSfx = useCallback(() => {
+    setSfxEnabled((prev) => {
+      const next = !prev;
+      saveSfxEnabled(next);
+      setXpData((x) => ({ ...x, sfxEnabled: next }));
+      if (next) playTapChime();
+      return next;
+    });
+  }, []);
+
   const handlePracticeComplete = useCallback(() => {
     setStreak(recordPracticeToday());
   }, []);
@@ -321,9 +411,24 @@ export default function HomePage() {
     (item: Omit<PhrasebookItem, "id" | "createdAt" | "mastered">) => {
       const result = togglePhrasebookItem(item);
       setPhrasebook(result.items);
+      if (result.saved) {
+        const bonus = addXp(10);
+        setXpData(bonus.xp);
+        playTapChime();
+        if (bonus.leveledUp) {
+          playLevelUpChime();
+          setConfettiKey((k) => k + 1);
+          showXpBanner(
+            `Level Up! Lv. ${bonus.xp.level} ${bonus.xp.rankTitle}`,
+            true
+          );
+        } else {
+          showXpBanner("+10 XP · Phrase Saved!");
+        }
+      }
       return result.saved;
     },
-    []
+    [showXpBanner]
   );
 
   // If the live session failed before staying active, return cleanly to setup with error shown
@@ -364,7 +469,12 @@ export default function HomePage() {
       }
 
       setActiveFeedback(data.feedback);
-      setStreak(recordPracticeToday());
+      rewardPractice(
+        "speak",
+        100,
+        "Live Session Complete!",
+        (data.feedback.overallScore ?? 0) >= 80
+      );
 
       // Auto-save upgrades into My Phrasebook (offline-ready)
       if (data.feedback.naturalUpgrades?.length) {
@@ -480,6 +590,18 @@ export default function HomePage() {
 
   return (
     <div className="relative min-h-screen text-[#0B1324] transition-colors duration-200 dark:text-[#F4F2EC]">
+      <ConfettiBurst triggerKey={confettiKey} />
+      {xpToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-modal-in fixed left-1/2 top-20 z-[80] -translate-x-1/2 rounded-full border-2 border-[#D8BE82] bg-[#0B162C] px-5 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xl dark:bg-[#101B33]"
+        >
+          <span className={xpToast.leveledUp ? "text-[#D8BE82]" : ""}>
+            {xpToast.label}
+          </span>
+        </div>
+      )}
       {/* Subtle midnight navy + champagne ambient glow */}
       <div
         aria-hidden="true"
@@ -585,6 +707,10 @@ export default function HomePage() {
           <SetupPanel
             config={config}
             streak={streak}
+            xpData={xpData}
+            dailyQuests={dailyQuests}
+            sfxEnabled={sfxEnabled}
+            onToggleSfx={handleToggleSfx}
             onChange={(next) => {
               live.resetError();
               setConfig(next);
@@ -622,7 +748,9 @@ export default function HomePage() {
               }))
             }
             onBack={() => setView("setup")}
-            onPracticeComplete={handlePracticeComplete}
+            onPracticeComplete={() =>
+              rewardPractice("drill", 30, "Native Upgrades Practiced!")
+            }
             onTogglePhrasebookItem={handleTogglePhrasebookItem}
             onOpenPhrasebook={() => setShowPhrasebook(true)}
           />
@@ -634,7 +762,9 @@ export default function HomePage() {
               config.mode === "interview" ? config.scenarioId : "bpo-csr"
             }
             onBack={() => setView("setup")}
-            onPracticeComplete={handlePracticeComplete}
+            onPracticeComplete={() =>
+              rewardPractice("speak", 60, "Interview Practice Done!")
+            }
           />
         )}
 
@@ -650,7 +780,9 @@ export default function HomePage() {
               }))
             }
             onBack={() => setView("setup")}
-            onPracticeComplete={handlePracticeComplete}
+            onPracticeComplete={() =>
+              rewardPractice("drill", 30, "Dialogue Practiced!")
+            }
             onTogglePhrasebookItem={handleTogglePhrasebookItem}
             onOpenPhrasebook={() => setShowPhrasebook(true)}
           />
@@ -671,7 +803,9 @@ export default function HomePage() {
               }))
             }
             onBack={() => setView("setup")}
-            onPracticeComplete={handlePracticeComplete}
+            onPracticeComplete={() =>
+              rewardPractice("drill", 30, "Sound Drill Complete!")
+            }
             onTogglePhrasebookItem={handleTogglePhrasebookItem}
             onOpenPhrasebook={() => setShowPhrasebook(true)}
           />
@@ -691,7 +825,9 @@ export default function HomePage() {
             isOnline={isOnline}
             streakDays={streak.currentStreak}
             onBack={() => setView("setup")}
-            onPracticeComplete={handlePracticeComplete}
+            onPracticeComplete={() =>
+              rewardPractice("speak", 60, "Teleprompter Take Done!")
+            }
             onSaveTake={handleSaveTeleprompterTake}
           />
         )}
@@ -819,7 +955,7 @@ export default function HomePage() {
           onTogglePhrasebookItem={handleTogglePhrasebookItem}
           onComplete={() => {
             setWarmupDoneToday(true);
-            handlePracticeComplete();
+            rewardPractice("warmup", 25, "Warm-Up Complete!");
           }}
           onClose={() => setShowWarmupModal(false)}
         />
@@ -884,6 +1020,7 @@ export default function HomePage() {
         <HistoryList
           sessions={sessions}
           streak={streak}
+          xpData={xpData}
           phrasebookCount={phrasebook.length}
           warmupDoneToday={warmupDoneToday}
           onImportSuccess={reloadLocalData}

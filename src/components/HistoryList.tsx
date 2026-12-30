@@ -16,13 +16,18 @@ import {
   X,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
-import { exportUserBackup, importUserBackup } from "@/lib/local-progress";
+import {
+  computeLevelInfo,
+  exportUserBackup,
+  importUserBackup,
+} from "@/lib/local-progress";
 import { getScenarioByConfig } from "@/lib/scenarios";
-import type { SavedSession, StreakData } from "@/lib/types";
+import type { SavedSession, StreakData, XpData } from "@/lib/types";
 
 interface HistoryListProps {
   sessions: SavedSession[];
   streak: StreakData;
+  xpData: XpData;
   phrasebookCount: number;
   warmupDoneToday: boolean;
   onImportSuccess: () => void;
@@ -50,6 +55,7 @@ function localDayKey(date: Date): string {
 export function HistoryList({
   sessions,
   streak,
+  xpData,
   phrasebookCount,
   warmupDoneToday,
   onImportSuccess,
@@ -57,6 +63,7 @@ export function HistoryList({
   onClearAll,
   onClose,
 }: HistoryListProps) {
+  const levelInfo = computeLevelInfo(xpData.totalXp);
   const [tab, setTab] = useState<"progress" | "sessions">("progress");
   const [backupStatus, setBackupStatus] = useState<{
     ok: boolean;
@@ -272,6 +279,35 @@ export function HistoryList({
         <div className="flex-1 space-y-3 overflow-y-auto bg-[#F6F3EC] p-4 dark:bg-[#050914]">
           {tab === "progress" ? (
             <>
+              {/* Speaker Level & XP Progress */}
+              <div className="glass-card space-y-2.5 rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#0B162C] text-xs font-extrabold text-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17]">
+                      L{xpData.level}
+                    </span>
+                    <div>
+                      <p className="text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                        {xpData.rankTitle}
+                      </p>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {xpData.totalXp} XP total
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#8C6B23] dark:text-[#D8BE82]">
+                    {Math.max(0, xpData.nextLevelXp - xpData.totalXp)} XP to Lv.{" "}
+                    {xpData.level + 1}
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAE5D9] dark:bg-[#16233E]">
+                  <div
+                    className="h-full rounded-full bg-[#C29F52] transition-all duration-500 dark:bg-[#D8BE82]"
+                    style={{ width: `${levelInfo.progressPct}%` }}
+                  />
+                </div>
+              </div>
+
               {/* Weekly Dots + Stat Tiles */}
               <div className="glass-card space-y-4 rounded-2xl p-4">
                 <div className="flex items-center justify-between">

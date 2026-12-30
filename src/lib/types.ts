@@ -90,6 +90,25 @@ export interface StreakData {
   activeDates?: string[];
 }
 
+export interface XpData {
+  totalXp: number;
+  level: number;
+  rankTitle: string;
+  levelStartXp: number;
+  nextLevelXp: number;
+  sfxEnabled: boolean;
+}
+
+export type DailyQuestId = "warmup" | "drill" | "speak";
+
+export interface DailyQuestProgress {
+  date: string;
+  warmup: boolean;
+  drill: boolean;
+  speak: boolean;
+  xpEarnedToday: number;
+}
+
 export interface TranscriptEntry {
   id: string;
   source: "user" | "model";

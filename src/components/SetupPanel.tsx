@@ -29,6 +29,9 @@ import {
 import { ACCENTS, type AccentOption } from "@/lib/accents";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { FeedbackSection } from "@/components/FeedbackSection";
+import { Talk2MeCompanion } from "@/components/Talk2MeCompanion";
+import { computeLevelInfo } from "@/lib/local-progress";
+import { playTapChime } from "@/lib/sound-fx";
 
 const OFFLINE_ACCENTS: Record<string, string> =
   offlineAudioManifest.accents ?? {};
@@ -45,11 +48,21 @@ import {
   INTERVIEWER_STYLES,
   PACE_OPTIONS,
 } from "@/lib/scenarios";
-import type { AccentId, SessionConfig, StreakData } from "@/lib/types";
+import type {
+  AccentId,
+  DailyQuestProgress,
+  SessionConfig,
+  StreakData,
+  XpData,
+} from "@/lib/types";
 
 interface SetupPanelProps {
   config: SessionConfig;
   streak: StreakData;
+  xpData: XpData;
+  dailyQuests: DailyQuestProgress;
+  sfxEnabled: boolean;
+  onToggleSfx: () => void;
   onChange: (next: SessionConfig) => void;
   onStartCall: () => void;
   onStartDailyChallenge: () => void;
@@ -101,6 +114,10 @@ function SectionHeading({
 export function SetupPanel({
   config,
   streak,
+  xpData,
+  dailyQuests,
+  sfxEnabled,
+  onToggleSfx,
   onChange,
   onStartCall,
   onStartDailyChallenge,
@@ -132,6 +149,18 @@ export function SetupPanel({
   }, [dailyLimitReached, limitsResetAt]);
 
   const resetInfo = formatResetTimeInfo(limitsResetAt, nowMs);
+  const levelInfo = computeLevelInfo(xpData.totalXp);
+  const questsDoneCount =
+    Number(dailyQuests.warmup) +
+    Number(dailyQuests.drill) +
+    Number(dailyQuests.speak);
+  const companionMood = !isOnline
+    ? "offline"
+    : dailyLimitReached
+      ? "limit"
+      : questsDoneCount > 0 || streak.currentStreak > 0
+        ? "cheering"
+        : "ready";
   const [showJobDetails, setShowJobDetails] = useState(
     Boolean(
       config.targetRole || config.jobDescription || config.candidateBackground
@@ -392,79 +421,199 @@ export function SetupPanel({
   return (
     <div className="mx-auto w-full max-w-4xl space-y-7 pb-8">
       {/* Clean Hero with Midnight Navy & Champagne Gold */}
-      <div className="space-y-2.5 text-center sm:text-left">
+      <div className="space-y-2 text-center sm:text-left">
         <h1 className="text-3xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC] sm:text-4xl">
           Practice speaking English{" "}
-          <span className="text-[#8C6B23] underline decoration-[#C9A962]/55 decoration-2 underline-offset-4 dark:text-[#D8BE82]">
+          <span className="text-[#8C6B23] underline decoration-[#C9A962]/65 decoration-2 underline-offset-4 dark:text-[#D8BE82]">
             out loud, with confidence.
           </span>
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
           Talk with native-accented AI partners, rehearse international job
-          interviews, or train fast and clear delivery on the scrolling
-          teleprompter.
+          interviews, or build daily confidence with instant offline voice
+          drills.
         </p>
       </div>
 
-      {/* Daily Streak + One-Tap Practice Strip */}
-      <div className="glass-card flex flex-col gap-3 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FBF6E8] text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/12 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
-            <Flame className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-              {streak.currentStreak > 0
-                ? `${streak.currentStreak}-day speaking streak!`
-                : "Start your daily speaking streak"}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {streak.totalSessions > 0
-                ? `${streak.totalSessions} session${streak.totalSessions === 1 ? "" : "s"} completed · Saved on this device`
-                : "No account needed — progress stays on this device"}
-            </p>
+      {/* Interactive Voice Companion + Level/XP + Streak Studio Card */}
+      <div className="glass-card card-tactile space-y-4 rounded-3xl p-4 sm:p-5">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <Talk2MeCompanion
+            mood={companionMood}
+            streakDays={streak.currentStreak}
+            level={xpData.level}
+            rankTitle={xpData.rankTitle}
+            sfxEnabled={sfxEnabled}
+            onToggleSfx={onToggleSfx}
+          />
+
+          <div className="flex flex-col gap-2.5 md:w-72 md:shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E87A3E]/30 bg-[#E87A3E]/10 px-2.5 py-1 text-xs font-extrabold text-[#C85A1F] dark:border-[#E87A3E]/35 dark:bg-[#E87A3E]/15 dark:text-[#F5A06E]">
+                <Flame className="h-3.5 w-3.5" />
+                {streak.currentStreak > 0
+                  ? `${streak.currentStreak}-day streak`
+                  : "0-day streak"}
+              </span>
+              <span className="text-xs font-extrabold text-[#8C6B23] dark:text-[#D8BE82]">
+                {xpData.totalXp} XP
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <div className="h-3 w-full overflow-hidden rounded-full border border-[#E6E0D3] bg-[#F2EFE7] dark:border-[#1E2B45] dark:bg-[#080F1E]">
+                <div
+                  className="h-full rounded-full bg-[#C29F52] transition-all duration-500 dark:bg-[#D8BE82]"
+                  style={{ width: `${levelInfo.progressPct}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>Lv. {xpData.level}</span>
+                <span>
+                  {Math.max(0, xpData.nextLevelXp - xpData.totalXp)} XP to Lv.{" "}
+                  {xpData.level + 1}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playTapChime();
+                  onOpenWarmup();
+                }}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold ${
+                  warmupDoneToday
+                    ? "btn-3d-surface border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200"
+                    : !isOnline || dailyLimitReached
+                      ? "btn-3d-navy"
+                      : "btn-3d-gold"
+                }`}
+              >
+                {warmupDoneToday ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Flame className="h-3.5 w-3.5" />
+                )}
+                {warmupDoneToday ? "Warm-Up Done" : "2-Min Warm-Up"}
+              </button>
+
+              {isOnline && !dailyLimitReached ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapChime();
+                    onStartDailyChallenge();
+                  }}
+                  className="btn-3d-navy inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold"
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  3-Min Talk
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTapChime();
+                    onOpenPhraseUpgrades();
+                  }}
+                  className="btn-3d-gold inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold"
+                >
+                  <MessageSquareQuote className="h-3.5 w-3.5" />
+                  Upgrades
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenWarmup}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
-              warmupDoneToday
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
-                : !isOnline || dailyLimitReached
-                  ? "gold-shimmer border-[#0B162C] bg-[#0B162C] text-[#F6F3EC] hover:bg-[#132242] dark:border-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
-                  : "border-[#DEC994] bg-[#FBF6E8] text-[#7A5B1A] hover:bg-[#F5EBD0] dark:border-[#C9A962]/35 dark:bg-[#121D35] dark:text-[#E2CB92] dark:hover:bg-[#182644]"
-            }`}
-          >
-            {warmupDoneToday ? (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            ) : (
-              <Flame className="h-3.5 w-3.5" />
-            )}
-            {warmupDoneToday ? "Warm-Up Done" : "2-Min Warm-Up"}
-          </button>
-
-          {isOnline && !dailyLimitReached ? (
-            <button
-              type="button"
-              onClick={onStartDailyChallenge}
-              className="gold-shimmer inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-4 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
-            >
-              <Mic className="h-3.5 w-3.5" />
-              Today&apos;s 3-Min Practice
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenPhraseUpgrades}
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3.5 py-2.5 text-xs font-bold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              <MessageSquareQuote className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
-              Native Upgrades
-            </button>
-          )}
+        {/* 3 Interactive Daily Quests Strip */}
+        <div className="border-t border-[#E6E0D3] pt-3.5 dark:border-[#1A2640]">
+          <div className="mb-2.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider">
+            <span className="text-[#8C6B23] dark:text-[#D8BE82]">
+              Today&apos;s Daily Quests
+            </span>
+            <span className="text-slate-500 dark:text-slate-400">
+              {questsDoneCount} / 3 complete
+              {dailyQuests.xpEarnedToday > 0
+                ? ` · +${dailyQuests.xpEarnedToday} XP today`
+                : ""}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {[
+              {
+                id: "warmup" as const,
+                title: "2-Min Warm-Up",
+                sub: "Sound pair + phrase + 30s",
+                reward: "+25 XP",
+                done: dailyQuests.warmup,
+                onClick: onOpenWarmup,
+              },
+              {
+                id: "drill" as const,
+                title: "Offline Voice Drill",
+                sub: "Drills, Upgrades or Shadowing",
+                reward: "+30 XP",
+                done: dailyQuests.drill,
+                onClick: onOpenSoundDrills,
+              },
+              {
+                id: "speak" as const,
+                title: "Speak Out Loud",
+                sub:
+                  isOnline && !dailyLimitReached
+                    ? "Live Call or Teleprompter"
+                    : "Teleprompter or Offline Q&A",
+                reward: "+50 XP",
+                done: dailyQuests.speak,
+                onClick:
+                  isOnline && !dailyLimitReached
+                    ? onStartDailyChallenge
+                    : onOpenTeleprompter,
+              },
+            ].map((q) => (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => {
+                  playTapChime();
+                  q.onClick();
+                }}
+                className={`btn-3d-surface flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-left ${
+                  q.done
+                    ? "border-emerald-300 bg-emerald-50/90 dark:border-emerald-500/35 dark:bg-emerald-500/12"
+                    : "border-[#E6E0D3] bg-[#F9F7F2] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:hover:border-[#C9A962]/55"
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                    {q.title}
+                  </p>
+                  <p className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    {q.sub}
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                    q.done
+                      ? "bg-emerald-600 text-white"
+                      : "border border-[#DEC994] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]"
+                  }`}
+                >
+                  {q.done ? (
+                    <>
+                      <CheckCircle2 className="h-3 w-3" />
+                      Done
+                    </>
+                  ) : (
+                    q.reward
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -619,26 +768,34 @@ export function SetupPanel({
         </div>
       )}
 
-      {/* 1. Four Practice Modes */}
+      {/* 1. Six Interactive Practice Modes */}
       <section className="space-y-3.5">
         <SectionHeading step={1} title="Choose How You Want to Practice" />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {/* Conversation */}
           <button
             type="button"
-            onClick={() => switchMode("conversation")}
-            className={`glass-card glass-interactive flex flex-col items-start gap-3 rounded-2xl p-4 text-left ${
+            onClick={() => {
+              playTapChime();
+              switchMode("conversation");
+            }}
+            className={`glass-card card-tactile flex flex-col items-start gap-3 rounded-2xl p-4 text-left ${
               config.mode === "conversation" ? "card-selected" : ""
             }`}
           >
-            <div
-              className={`rounded-xl p-2.5 ${
-                config.mode === "conversation"
-                  ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/35"
-                  : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
-              }`}
-            >
-              <MessageCircle className="h-5 w-5" />
+            <div className="flex w-full items-center justify-between">
+              <div
+                className={`rounded-xl p-2.5 ${
+                  config.mode === "conversation"
+                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/35"
+                    : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
+                }`}
+              >
+                <MessageCircle className="h-5 w-5" />
+              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +100 XP
+              </span>
             </div>
             <div className="space-y-1">
               <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
@@ -654,19 +811,27 @@ export function SetupPanel({
           {/* Interview */}
           <button
             type="button"
-            onClick={() => switchMode("interview")}
-            className={`glass-card glass-interactive flex flex-col items-start gap-3 rounded-2xl p-4 text-left ${
+            onClick={() => {
+              playTapChime();
+              switchMode("interview");
+            }}
+            className={`glass-card card-tactile flex flex-col items-start gap-3 rounded-2xl p-4 text-left ${
               config.mode === "interview" ? "card-selected" : ""
             }`}
           >
-            <div
-              className={`rounded-xl p-2.5 ${
-                config.mode === "interview"
-                  ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/35"
-                  : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
-              }`}
-            >
-              <Briefcase className="h-5 w-5" />
+            <div className="flex w-full items-center justify-between">
+              <div
+                className={`rounded-xl p-2.5 ${
+                  config.mode === "interview"
+                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/35"
+                    : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
+                }`}
+              >
+                <Briefcase className="h-5 w-5" />
+              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +100 XP
+              </span>
             </div>
             <div className="space-y-1">
               <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
@@ -682,16 +847,24 @@ export function SetupPanel({
           {/* Teleprompter Studio */}
           <button
             type="button"
-            onClick={onOpenTeleprompter}
-            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            onClick={() => {
+              playTapChime();
+              onOpenTeleprompter();
+            }}
+            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
               <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
                 <Tv className="h-5 w-5" />
               </div>
-              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                New
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-full border border-[#E6E0D3] bg-[#F9F7F2] px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300">
+                  10 Scripts
+                </span>
+                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                  +60 XP
+                </span>
+              </div>
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
@@ -707,16 +880,24 @@ export function SetupPanel({
           {/* Offline Sound Drills */}
           <button
             type="button"
-            onClick={onOpenSoundDrills}
-            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            onClick={() => {
+              playTapChime();
+              onOpenSoundDrills();
+            }}
+            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
               <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
                 <AudioWaveform className="h-5 w-5" />
               </div>
-              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                Offline
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  Offline
+                </span>
+                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                  +30 XP
+                </span>
+              </div>
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
@@ -733,16 +914,24 @@ export function SetupPanel({
           {/* Native Upgrades Deck */}
           <button
             type="button"
-            onClick={onOpenPhraseUpgrades}
-            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            onClick={() => {
+              playTapChime();
+              onOpenPhraseUpgrades();
+            }}
+            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
               <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
                 <MessageSquareQuote className="h-5 w-5" />
               </div>
-              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                Offline · 18 Cards
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  Offline
+                </span>
+                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                  +30 XP
+                </span>
+              </div>
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
@@ -759,16 +948,24 @@ export function SetupPanel({
           {/* Shadowing Studio */}
           <button
             type="button"
-            onClick={onOpenShadowing}
-            className="glass-card glass-interactive group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            onClick={() => {
+              playTapChime();
+              onOpenShadowing();
+            }}
+            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
               <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
                 <Headphones className="h-5 w-5" />
               </div>
-              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                Offline · 3 Dialogues
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  Offline
+                </span>
+                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                  +30 XP
+                </span>
+              </div>
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
@@ -1287,7 +1484,7 @@ export function SetupPanel({
                 ? onOpenOfflineInterview
                 : onOpenTeleprompter
           }
-          className="gold-shimmer inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-7 py-3 text-sm font-extrabold text-[#F6F3EC] shadow-sm transition hover:bg-[#132242] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-[#0B162C] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B] dark:disabled:hover:bg-[#D8BE82] sm:w-auto"
+          className="btn-3d-navy inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl px-7 py-3 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
         >
           {dailyLimitReached ? (
             <Clock className="h-4 w-4" />
