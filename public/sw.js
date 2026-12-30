@@ -1,4 +1,4 @@
-const CACHE_NAME = "talk2me-offline-v2";
+const CACHE_NAME = "talk2me-offline-v3";
 const PRECACHE_URLS = [
   "/",
   "/terms",
@@ -8,6 +8,16 @@ const PRECACHE_URLS = [
   "/icon-192.png",
   "/icon-512.png",
   "/apple-touch-icon.png",
+  "/audio/accents/us.wav",
+  "/audio/accents/uk.wav",
+  "/audio/accents/au.wav",
+  "/audio/accents/ca.wav",
+  "/audio/accents/neutral.wav",
+  "/audio/drills/p-vs-f/sentence.wav",
+  "/audio/drills/b-vs-v/sentence.wav",
+  "/audio/drills/th-sounds/sentence.wav",
+  "/audio/drills/short-long-vowels/sentence.wav",
+  "/audio/drills/word-endings/sentence.wav",
 ];
 
 self.addEventListener("install", (event) => {
@@ -43,6 +53,26 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   if (url.pathname.endsWith(".apk")) return;
+
+  // Pre-generated offline audio: cache-first for instant playback with zero network wait
+  if (url.pathname.startsWith("/audio/")) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(request, clone))
+              .catch(() => {});
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(request)

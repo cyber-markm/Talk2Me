@@ -85,37 +85,40 @@ export async function POST(request: Request) {
       httpOptions: { apiVersion: "v1beta" },
     });
 
-    const interaction = await ai.interactions.create({
-      model: "gemini-3.8-flash-lite-tts",
-      store: false,
-      input: [
-        {
-          type: "user_input",
-          content: [
+    const interaction = await ai.interactions.create(
+      {
+        model: "gemini-3.8-flash-lite-tts",
+        store: false,
+        input: [
+          {
+            type: "user_input",
+            content: [
+              {
+                type: "text",
+                text: phrase,
+                annotations: [
+                  {
+                    type: "speech_metadata",
+                    style,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        response_format: { type: "audio" },
+        generation_config: {
+          speech_config: [
             {
-              type: "text",
-              text: phrase,
-              annotations: [
-                {
-                  type: "speech_metadata",
-                  style,
-                },
-              ],
+              voice: accent.fallbackVoice,
+              language: accent.languageCode,
             },
           ],
         },
-      ],
-      response_format: { type: "audio" },
-      generation_config: {
-        speech_config: [
-          {
-            voice: accent.fallbackVoice,
-            language: accent.languageCode,
-          },
-        ],
+        api_version: "v1beta",
       },
-      api_version: "v1beta",
-    });
+      { maxRetries: 0, timeout_ms: 8000 }
+    );
 
     const audioData = interaction.output_audio?.data;
     if (!audioData) {

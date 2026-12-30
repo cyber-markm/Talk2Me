@@ -25,7 +25,11 @@ import {
   X,
 } from "lucide-react";
 import { ACCENTS, type AccentOption } from "@/lib/accents";
+import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { FeedbackSection } from "@/components/FeedbackSection";
+
+const OFFLINE_ACCENTS: Record<string, string> =
+  offlineAudioManifest.accents ?? {};
 import { InstallAppBanner } from "@/components/InstallAppBanner";
 import {
   NATIVE_LANGUAGE_OPTIONS,
@@ -230,11 +234,6 @@ export function SetupPanel({
     const seq = previewSeqRef.current;
 
     const accent = ACCENTS.find((a) => a.id === accentId) ?? ACCENTS[0];
-    if (!isOnline || apiConfigured === false) {
-      playBrowserFallback(accent, seq);
-      return;
-    }
-
     const el = getPreviewAudioElement();
 
     const playUrl = (url: string) => {
@@ -245,6 +244,7 @@ export function SetupPanel({
       el.onerror = () => {
         if (seq === previewSeqRef.current) playBrowserFallback(accent, seq);
       };
+      el.playbackRate = 1;
       el.src = url;
       setLoadingAccentId(null);
       setPreviewingAccentId(accentId);
@@ -252,6 +252,17 @@ export function SetupPanel({
         if (seq === previewSeqRef.current) playBrowserFallback(accent, seq);
       });
     };
+
+    const staticAccentUrl = OFFLINE_ACCENTS[accentId];
+    if (staticAccentUrl) {
+      playUrl(staticAccentUrl);
+      return;
+    }
+
+    if (!isOnline || apiConfigured === false) {
+      playBrowserFallback(accent, seq);
+      return;
+    }
 
     const cachedUrl = previewBlobCacheRef.current.get(accentId);
     if (cachedUrl) {
@@ -274,9 +285,12 @@ export function SetupPanel({
       .catch(() => {});
 
     setLoadingAccentId(accentId);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
     try {
       const res = await fetch(
-        `/api/accent-preview?accent=${encodeURIComponent(accentId)}`
+        `/api/accent-preview?accent=${encodeURIComponent(accentId)}`,
+        { signal: controller.signal }
       );
       if (!res.ok) throw new Error("Preview unavailable");
       const blob = await res.blob();
@@ -285,6 +299,8 @@ export function SetupPanel({
       playUrl(url);
     } catch {
       playBrowserFallback(accent, seq);
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 

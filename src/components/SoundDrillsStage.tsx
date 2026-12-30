@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
+  BookmarkCheck,
   Check,
   CheckCircle2,
   Loader2,
@@ -15,22 +16,32 @@ import {
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
+
+const OFFLINE_DRILLS: Record<
+  string,
+  { sentence?: string; words?: Record<string, string> }
+> = offlineAudioManifest.drills ?? {};
 
 interface SoundDrillsStageProps {
   accentId: AccentId;
   nativeLanguage: NativeLanguageId;
   apiConfigured: boolean | null;
   isOnline: boolean;
+  savedPhrases: string[];
   onChangeNativeLanguage: (lang: NativeLanguageId) => void;
   onBack: () => void;
   onPracticeComplete: () => void;
-  onSaveToPhrasebook: (
-    phrase: string,
-    note: string,
-    sourceTitle: string
-  ) => void;
+  onTogglePhrasebookItem: (item: {
+    kind: "upgrade" | "word";
+    original?: string;
+    phrase: string;
+    note: string;
+    sourceTitle: string;
+  }) => boolean;
+  onOpenPhrasebook: () => void;
 }
 
 export function SoundDrillsStage({
@@ -38,15 +49,19 @@ export function SoundDrillsStage({
   nativeLanguage,
   apiConfigured,
   isOnline,
+  savedPhrases,
   onChangeNativeLanguage,
   onBack,
   onPracticeComplete,
-  onSaveToPhrasebook,
+  onTogglePhrasebookItem,
+  onOpenPhrasebook,
 }: SoundDrillsStageProps) {
   const [deckIndex, setDeckIndex] = useState(0);
   const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
   const [completedDecks, setCompletedDecks] = useState<string[]>([]);
-  const [savedKeys, setSavedKeys] = useState<string[]>([]);
+  const [toast, setToast] = useState<{ message: string; saved: boolean } | null>(
+    null
+  );
   const [isRecording, setIsRecording] = useState(false);
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [micLevel, setMicLevel] = useState(0);
@@ -63,9 +78,14 @@ export function SoundDrillsStage({
   const playbackAudioRef = useRef<HTMLAudioElement | null>(null);
   const blobCacheRef = useRef<Map<string, string>>(new Map());
   const playbackSeqRef = useRef(0);
+  const pairTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const accent = getAccentById(accentId);
   const activeDeck = SOUND_DRILL_DECKS[deckIndex] ?? SOUND_DRILL_DECKS[0];
+  const activeDeckAudio = OFFLINE_DRILLS[activeDeck.id];
+  const hasOfflineDeckAudio = Boolean(activeDeckAudio?.sentence);
+  const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
   const tipText =
     nativeLanguage === "tagalog" ? activeDeck.tagalogTip : activeDeck.bisayaTip;
   const tipLabel = nativeLanguage === "tagalog" ? "Tagalog Tip" : "Bisaya Tip";
@@ -86,6 +106,10 @@ export function SoundDrillsStage({
 
   const stopPlayback = () => {
     playbackSeqRef.current += 1;
+    if (pairTimerRef.current !== null) {
+      clearTimeout(pairTimerRef.current);
+      pairTimerRef.current = null;
+    }
     const el = playbackAudioRef.current;
     if (el) {
       el.onended = null;
@@ -145,6 +169,10 @@ export function SoundDrillsStage({
     const cache = blobCacheRef.current;
     return () => {
       stopPlayback();
+      if (toastTimerRef.current !== null) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
       if (playbackAudioRef.current) {
         playbackAudioRef.current.removeAttribute("src");
         playbackAudioRef.current = null;
@@ -203,16 +231,11 @@ export function SoundDrillsStage({
 
     stopPlayback();
     const seq = playbackSeqRef.current;
-
-    if (!usingNaturalVoice) {
-      playBrowserFallback(itemKey, fallbackText, seq);
-      return;
-    }
-
-    const cacheKey = `${accentId}:${activeDeck.id}:${itemKey}:${speechSpeed}`;
     const el = getPlaybackAudioElement();
+    const wordRate = speechSpeed === "slow" ? 0.78 : 1.0;
+    const sentenceRate = speechSpeed === "slow" ? 0.8 : 1.0;
 
-    const playUrl = (url: string) => {
+    const playUrl = (url: string, rate = 1.0) => {
       if (seq !== playbackSeqRef.current) return;
       el.onended = () => {
         if (seq === playbackSeqRef.current) {
@@ -224,6 +247,7 @@ export function SoundDrillsStage({
           playBrowserFallback(itemKey, fallbackText, seq);
         }
       };
+      el.playbackRate = rate;
       el.src = url;
       setLoadingItemKey(null);
       setPlayingItemKey(itemKey);
@@ -234,9 +258,72 @@ export function SoundDrillsStage({
       });
     };
 
+    // 1. Check bundled offline audio first (instant, 0 API quota, 100% offline)
+    if (itemKey === "sentence" && activeDeckAudio?.sentence) {
+      playUrl(activeDeckAudio.sentence, sentenceRate);
+      return;
+    }
+
+    const wordMatch = /^word:(\d+):(left|right)$/.exec(itemKey);
+    if (wordMatch) {
+      const idx = Number.parseInt(wordMatch[1], 10);
+      const side = wordMatch[2] as "left" | "right";
+      const word = activeDeck.pairs[idx]?.[side]?.toLowerCase();
+      const staticWordUrl = word ? activeDeckAudio?.words?.[word] : undefined;
+      if (staticWordUrl) {
+        playUrl(staticWordUrl, wordRate);
+        return;
+      }
+    }
+
+    const pairMatch = /^pair:(\d+)$/.exec(itemKey);
+    if (pairMatch) {
+      const idx = Number.parseInt(pairMatch[1], 10);
+      const pair = activeDeck.pairs[idx];
+      const leftUrl = pair
+        ? activeDeckAudio?.words?.[pair.left.toLowerCase()]
+        : undefined;
+      const rightUrl = pair
+        ? activeDeckAudio?.words?.[pair.right.toLowerCase()]
+        : undefined;
+      if (leftUrl && rightUrl) {
+        el.onended = () => {
+          if (seq !== playbackSeqRef.current) return;
+          const gapMs = speechSpeed === "slow" ? 600 : 350;
+          pairTimerRef.current = setTimeout(() => {
+            pairTimerRef.current = null;
+            if (seq !== playbackSeqRef.current) return;
+            playUrl(rightUrl, wordRate);
+          }, gapMs);
+        };
+        el.onerror = () => {
+          if (seq === playbackSeqRef.current) {
+            playBrowserFallback(itemKey, fallbackText, seq);
+          }
+        };
+        el.playbackRate = wordRate;
+        el.src = leftUrl;
+        setLoadingItemKey(null);
+        setPlayingItemKey(itemKey);
+        void el.play().catch(() => {
+          if (seq === playbackSeqRef.current) {
+            playBrowserFallback(itemKey, fallbackText, seq);
+          }
+        });
+        return;
+      }
+    }
+
+    // 2. Fallback to live TTS API (only if clip not yet pre-generated)
+    if (!usingNaturalVoice) {
+      playBrowserFallback(itemKey, fallbackText, seq);
+      return;
+    }
+
+    const cacheKey = `${accentId}:${activeDeck.id}:${itemKey}:${speechSpeed}`;
     const cachedUrl = blobCacheRef.current.get(cacheKey);
     if (cachedUrl) {
-      playUrl(cachedUrl);
+      playUrl(cachedUrl, 1.0);
       return;
     }
 
@@ -255,6 +342,8 @@ export function SoundDrillsStage({
       .catch(() => {});
 
     setLoadingItemKey(itemKey);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
     try {
       const qs = new URLSearchParams({
         deck: activeDeck.id,
@@ -262,14 +351,18 @@ export function SoundDrillsStage({
         speed: speechSpeed,
         accent: accentId,
       });
-      const res = await fetch(`/api/sound-drill-audio?${qs.toString()}`);
+      const res = await fetch(`/api/sound-drill-audio?${qs.toString()}`, {
+        signal: controller.signal,
+      });
       if (!res.ok) throw new Error("Drill audio unavailable");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       blobCacheRef.current.set(cacheKey, url);
-      playUrl(url);
+      playUrl(url, 1.0);
     } catch {
       playBrowserFallback(itemKey, fallbackText, seq);
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 
@@ -348,9 +441,28 @@ export function SoundDrillsStage({
     }
   };
 
-  const handleSaveItem = (key: string, phrase: string, note: string) => {
-    onSaveToPhrasebook(phrase, note, activeDeck.title);
-    setSavedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+  const handleToggleItem = (
+    phrase: string,
+    note: string,
+    kind: "word" | "upgrade" = "word"
+  ) => {
+    const saved = onTogglePhrasebookItem({
+      kind,
+      phrase,
+      note,
+      sourceTitle: activeDeck.title,
+    });
+    if (toastTimerRef.current !== null) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast({
+      message: saved ? "Saved to Phrasebook" : "Removed from Phrasebook",
+      saved,
+    });
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast(null);
+    }, 2500);
   };
 
   const handleMarkDoneAndNext = () => {
@@ -432,7 +544,12 @@ export function SoundDrillsStage({
           </div>
 
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-            {usingNaturalVoice ? (
+            {hasOfflineDeckAudio ? (
+              <>
+                <Volume2 className="h-3.5 w-3.5" />
+                Natural Offline Voice
+              </>
+            ) : usingNaturalVoice ? (
               <>
                 <Volume2 className="h-3.5 w-3.5" />
                 {accent.shortLabel} Voice
@@ -447,6 +564,24 @@ export function SoundDrillsStage({
         </div>
       </div>
 
+      {toast && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-4 py-2 text-xs font-bold text-[#6B5016] shadow-xs dark:border-[#C9A962]/30 dark:bg-[#101B33] dark:text-[#E2CB92]">
+          <span>{toast.message}</span>
+          {toast.saved && (
+            <button
+              type="button"
+              onClick={() => {
+                setToast(null);
+                onOpenPhrasebook();
+              }}
+              className="rounded-lg bg-[#0B162C] px-2.5 py-1 text-[11px] font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            >
+              View
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Header + Deck selector */}
       <section className="glass-card space-y-4 rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -456,9 +591,11 @@ export function SoundDrillsStage({
               <span className="text-[#8C6B23] dark:text-[#D8BE82]">Drills</span>
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
-              {usingNaturalVoice
-                ? `Natural ${accent.shortLabel} coach audio for tricky English sounds — with offline fallback anytime.`
-                : "Short \u201cRepeat After Me\u201d drills for tricky English sounds — works anytime without internet."}
+              {hasOfflineDeckAudio
+                ? "Instant natural voice audio bundled on your device — works 100% offline with zero wait."
+                : usingNaturalVoice
+                  ? `Natural ${accent.shortLabel} coach audio for tricky English sounds — with offline fallback anytime.`
+                  : "Short \u201cRepeat After Me\u201d drills for tricky English sounds — works anytime without internet."}
             </p>
           </div>
           {completedDecks.length > 0 && (
@@ -544,11 +681,12 @@ export function SoundDrillsStage({
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {activeDeck.pairs.map((pair, idx) => {
+              const pairPhrase = `${pair.left} / ${pair.right}`;
               const pairSaveKey = `${activeDeck.id}-${pair.left}-${pair.right}`;
               const leftKey = `word:${idx}:left`;
               const rightKey = `word:${idx}:right`;
               const pairPlayKey = `pair:${idx}`;
-              const isSaved = savedKeys.includes(pairSaveKey);
+              const isSaved = savedSet.has(pairPhrase.trim().toLowerCase());
               const isLeftActive =
                 playingItemKey === leftKey || loadingItemKey === leftKey;
               const isRightActive =
@@ -614,22 +752,24 @@ export function SoundDrillsStage({
 
                     <button
                       type="button"
+                      aria-pressed={isSaved}
+                      title={
+                        isSaved
+                          ? "Tap to unsave from Phrasebook"
+                          : "Save to Phrasebook"
+                      }
                       onClick={() =>
-                        handleSaveItem(
-                          pairSaveKey,
-                          `${pair.left} / ${pair.right}`,
-                          pair.contrastHint
-                        )
+                        handleToggleItem(pairPhrase, pair.contrastHint)
                       }
                       className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
                         isSaved
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
                           : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/60"
                       }`}
                     >
                       {isSaved ? (
                         <>
-                          <Check className="h-3 w-3" />
+                          <BookmarkCheck className="h-3 w-3" />
                           Saved
                         </>
                       ) : (
@@ -652,33 +792,45 @@ export function SoundDrillsStage({
             <span className="text-xs font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
               Practice Sentence
             </span>
-            <button
-              type="button"
-              onClick={() =>
-                handleSaveItem(
-                  `${activeDeck.id}-sentence`,
-                  activeDeck.practiceSentence,
-                  `Practice sentence for ${activeDeck.title}`
-                )
-              }
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                savedKeys.includes(`${activeDeck.id}-sentence`)
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200"
-                  : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300"
-              }`}
-            >
-              {savedKeys.includes(`${activeDeck.id}-sentence`) ? (
-                <>
-                  <Check className="h-3 w-3" />
-                  Saved
-                </>
-              ) : (
-                <>
-                  <Bookmark className="h-3 w-3" />
-                  Save Sentence
-                </>
-              )}
-            </button>
+            {(() => {
+              const isSentenceSaved = savedSet.has(
+                activeDeck.practiceSentence.trim().toLowerCase()
+              );
+              return (
+                <button
+                  type="button"
+                  aria-pressed={isSentenceSaved}
+                  title={
+                    isSentenceSaved
+                      ? "Tap to unsave from Phrasebook"
+                      : "Save sentence to Phrasebook"
+                  }
+                  onClick={() =>
+                    handleToggleItem(
+                      activeDeck.practiceSentence,
+                      `Practice sentence for ${activeDeck.title}`
+                    )
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                    isSentenceSaved
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
+                      : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300"
+                  }`}
+                >
+                  {isSentenceSaved ? (
+                    <>
+                      <BookmarkCheck className="h-3 w-3" />
+                      Saved
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-3 w-3" />
+                      Save Sentence
+                    </>
+                  )}
+                </button>
+              );
+            })()}
           </div>
 
           <p className="text-lg font-extrabold leading-snug text-[#0B1324] dark:text-[#F4F2EC] sm:text-xl">

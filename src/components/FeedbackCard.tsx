@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Bookmark,
+  BookmarkCheck,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -43,6 +45,14 @@ interface FeedbackCardProps {
   error: string | null;
   isSample?: boolean;
   streakDays?: number;
+  savedPhrases?: string[];
+  onTogglePhrasebookItem?: (item: {
+    kind: "upgrade" | "word";
+    original?: string;
+    phrase: string;
+    note: string;
+    sourceTitle: string;
+  }) => boolean;
   onOpenSupport?: () => void;
   onPracticeAgain: () => void;
   onBackToSetup: () => void;
@@ -78,6 +88,8 @@ export function FeedbackCard({
   error,
   isSample = false,
   streakDays,
+  savedPhrases = [],
+  onTogglePhrasebookItem,
   onOpenSupport,
   onPracticeAgain,
   onBackToSetup,
@@ -86,6 +98,7 @@ export function FeedbackCard({
   const [shareState, setShareState] = useState<"idle" | "saving" | "done">(
     "idle"
   );
+  const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
 
   const accent = getAccentById(config.accentId);
   const scenario = getScenarioByConfig(config);
@@ -243,19 +256,64 @@ export function FeedbackCard({
               Words to Practice
             </h3>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {tp.wordSpotlights.map((spot, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] p-3 dark:border-[#1A2640] dark:bg-[#080F1E]"
-                >
-                  <p className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                    &ldquo;{spot.wordOrPhrase}&rdquo;
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    {spot.tip}
-                  </p>
-                </div>
-              ))}
+              {tp.wordSpotlights.map((spot, idx) => {
+                const isSaved = savedSet.has(
+                  spot.wordOrPhrase.trim().toLowerCase()
+                );
+                return (
+                  <div
+                    key={idx}
+                    className="flex flex-col justify-between gap-2 rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] p-3 dark:border-[#1A2640] dark:bg-[#080F1E]"
+                  >
+                    <div>
+                      <p className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                        &ldquo;{spot.wordOrPhrase}&rdquo;
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                        {spot.tip}
+                      </p>
+                    </div>
+                    {onTogglePhrasebookItem && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          aria-pressed={isSaved}
+                          title={
+                            isSaved
+                              ? "Tap to unsave from Phrasebook"
+                              : "Save to Phrasebook"
+                          }
+                          onClick={() =>
+                            onTogglePhrasebookItem({
+                              kind: "word",
+                              phrase: spot.wordOrPhrase,
+                              note: spot.tip,
+                              sourceTitle: "Teleprompter",
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                            isSaved
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
+                              : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/60"
+                          }`}
+                        >
+                          {isSaved ? (
+                            <>
+                              <BookmarkCheck className="h-3 w-3" />
+                              Saved
+                            </>
+                          ) : (
+                            <>
+                              <Bookmark className="h-3 w-3" />
+                              Save
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -422,31 +480,75 @@ export function FeedbackCard({
                 Sound More Native (Upgrades from Your Call)
               </h3>
               <div className="space-y-3">
-                {feedback.naturalUpgrades.map((upgrade, idx) => (
-                  <div
-                    key={idx}
-                    className="space-y-2 rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] p-4 dark:border-[#1A2640] dark:bg-[#080F1E]"
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <div className="flex-1 rounded-lg border border-[#E6E0D3] bg-white px-3 py-2 text-xs text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
-                        <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                          You said
-                        </span>
-                        &ldquo;{upgrade.youSaid}&rdquo;
+                {feedback.naturalUpgrades.map((upgrade, idx) => {
+                  const isSaved = savedSet.has(
+                    upgrade.nativeAlternative.trim().toLowerCase()
+                  );
+                  return (
+                    <div
+                      key={idx}
+                      className="space-y-2 rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] p-4 dark:border-[#1A2640] dark:bg-[#080F1E]"
+                    >
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <div className="flex-1 rounded-lg border border-[#E6E0D3] bg-white px-3 py-2 text-xs text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
+                          <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                            You said
+                          </span>
+                          &ldquo;{upgrade.youSaid}&rdquo;
+                        </div>
+                        <ArrowRight className="hidden h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82] sm:block" />
+                        <div className="flex-1 rounded-lg border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#0B1324] dark:border-[#C9A962]/35 dark:bg-[#101B33] dark:text-[#F4F2EC]">
+                          <span className="block text-[10px] font-bold uppercase tracking-wide text-[#8C6B23] dark:text-[#D8BE82]">
+                            Try saying
+                          </span>
+                          &ldquo;{upgrade.nativeAlternative}&rdquo;
+                        </div>
                       </div>
-                      <ArrowRight className="hidden h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82] sm:block" />
-                      <div className="flex-1 rounded-lg border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#0B1324] dark:border-[#C9A962]/35 dark:bg-[#101B33] dark:text-[#F4F2EC]">
-                        <span className="block text-[10px] font-bold uppercase tracking-wide text-[#8C6B23] dark:text-[#D8BE82]">
-                          Try saying
-                        </span>
-                        &ldquo;{upgrade.nativeAlternative}&rdquo;
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                          {upgrade.why}
+                        </p>
+                        {onTogglePhrasebookItem && (
+                          <button
+                            type="button"
+                            aria-pressed={isSaved}
+                            title={
+                              isSaved
+                                ? "Tap to unsave from Phrasebook"
+                                : "Save to Phrasebook"
+                            }
+                            onClick={() =>
+                              onTogglePhrasebookItem({
+                                kind: "upgrade",
+                                original: upgrade.youSaid,
+                                phrase: upgrade.nativeAlternative,
+                                note: upgrade.why,
+                                sourceTitle: scenario.title,
+                              })
+                            }
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              isSaved
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
+                                : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/60"
+                            }`}
+                          >
+                            {isSaved ? (
+                              <>
+                                <BookmarkCheck className="h-3 w-3" />
+                                Saved
+                              </>
+                            ) : (
+                              <>
+                                <Bookmark className="h-3 w-3" />
+                                Save
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                      {upgrade.why}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

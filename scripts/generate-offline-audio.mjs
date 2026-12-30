@@ -1,0 +1,629 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { GoogleGenAI } from "@google/genai";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, "..");
+const AUDIO_DIR = path.join(ROOT, "public", "audio");
+const MANIFEST_PATH = path.join(ROOT, "src", "lib", "offline-audio-manifest.json");
+const ENV_PATH = path.join(ROOT, ".env.local");
+
+const TARGET_SAMPLE_RATE = 16000;
+const MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+
+const DRILL_DECKS = [
+  {
+    id: "p-vs-f",
+    ttsStyleCue:
+      "warm, natural native English pronunciation coach, clearly contrasting the popped P sound and airy F sound",
+    words: ["pin", "fin", "pat", "fat", "cup", "cuff", "copy", "coffee", "past", "fast"],
+    sentence: "Please pass the fresh coffee cup before five.",
+  },
+  {
+    id: "b-vs-v",
+    ttsStyleCue:
+      "warm, natural native English pronunciation coach, clearly contrasting the closed-lip B sound and vibrating V sound",
+    words: ["berry", "very", "boat", "vote", "best", "vest", "ban", "van", "base", "vase"],
+    sentence: "We booked a very convenient van for the big event.",
+  },
+  {
+    id: "th-sounds",
+    ttsStyleCue:
+      "warm, natural native English pronunciation coach, clearly articulating soft and voiced TH sounds versus S, T, and D",
+    words: ["think", "sink", "three", "tree", "thank", "tank", "they", "day", "breathe", "breed"],
+    sentence: "Thank you for thinking through these three things with me.",
+  },
+  {
+    id: "short-long-vowels",
+    ttsStyleCue:
+      "warm, natural native English pronunciation coach, clearly contrasting the quick short vowel and stretched long vowel",
+    words: ["live", "leave", "ship", "sheep", "sit", "seat", "full", "fool", "bit", "beat"],
+    sentence: "Please take a seat — we leave in ten minutes to see the ship.",
+  },
+  {
+    id: "word-endings",
+    ttsStyleCue:
+      "warm, natural native English pronunciation coach, clearly pronouncing final -ed, -t, and -s word endings naturally",
+    words: ["work", "worked", "ask", "asked", "help", "helped", "guest", "guests", "cost", "costs"],
+    sentence: "She asked the guests if the fixed costs worked for them.",
+  },
+];
+
+const ACCENTS = [
+  {
+    id: "us",
+    languageCode: "en-US",
+    fallbackVoice: "Sulafat",
+    previewLine:
+      "Hey! Ready to practice some real American English? Just relax and chat with me like a friend.",
+    previewStyle: "warm, relaxed, natural American conversational tone",
+  },
+  {
+    id: "uk",
+    languageCode: "en-GB",
+    fallbackVoice: "Aoede",
+    previewLine:
+      "Hello there! Fancy a quick chat in natural British English? Take your time, no pressure at all.",
+    previewStyle: "warm, friendly, natural Southern British conversational tone",
+  },
+  {
+    id: "au",
+    languageCode: "en-AU",
+    fallbackVoice: "Achird",
+    previewLine:
+      "Hey, how are you going? Let's have a relaxed Aussie chat — no worries if you make mistakes.",
+    previewStyle: "friendly, laid-back, genuine Australian conversational tone",
+  },
+  {
+    id: "ca",
+    languageCode: "en-CA",
+    fallbackVoice: "Callirrhoe",
+    previewLine:
+      "Hi there! Sounds great to practice together — let's keep things friendly, clear, and easygoing.",
+    previewStyle: "warm, polite, approachable Canadian conversational tone",
+  },
+  {
+    id: "neutral",
+    languageCode: "en-US",
+    fallbackVoice: "Fola",
+    previewLine:
+      "Hello! Let's practice clear, natural English you can use comfortably with anyone around the world.",
+    previewStyle: "warm, clear, confident neutral international English tone",
+  },
+];
+
+function readApiKey() {
+  if (process.env.GEMINI_API_KEY?.trim()) {
+    return process.env.GEMINI_API_KEY.trim();
+  }
+  if (!fs.existsSync(ENV_PATH)) return "";
+  const content = fs.readFileSync(ENV_PATH, "utf8");
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (!line.startsWith("GEMINI_API_KEY=")) continue;
+    let val = line.slice("GEMINI_API_KEY=".length).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1).trim();
+    }
+    return val;
+  }
+  return "";
+}
+
+function fileReady(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    return stat.isFile() && stat.size > 1000;
+  } catch {
+    return false;
+  }
+}
+
+function ensureDir(filePath) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+}
+
+function parseWavPcm16(buffer) {
+  if (buffer.length < 44) {
+    throw new Error(`WAV buffer too small (${buffer.length} bytes)`);
+  }
+  const riff = buffer.toString("ascii", 0, 4);
+  const wave = buffer.toString("ascii", 8, 12);
+  if (riff !== "RIFF" || wave !== "WAVE") {
+    throw new Error("Input audio is not a valid RIFF/WAVE file");
+  }
+
+  let offset = 12;
+  let audioFormat = 1;
+  let numChannels = 1;
+  let sampleRate = 24000;
+  let bitsPerSample = 16;
+  let dataStart = -1;
+  let dataLength = 0;
+
+  while (offset + 8 <= buffer.length) {
+    const chunkId = buffer.toString("ascii", offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    const chunkBody = offset + 8;
+
+    if (chunkId === "fmt " && chunkSize >= 16 && chunkBody + 16 <= buffer.length) {
+      audioFormat = buffer.readUInt16LE(chunkBody);
+      numChannels = buffer.readUInt16LE(chunkBody + 2);
+      sampleRate = buffer.readUInt32LE(chunkBody + 4);
+      bitsPerSample = buffer.readUInt16LE(chunkBody + 14);
+    } else if (chunkId === "data") {
+      dataStart = chunkBody;
+      dataLength = Math.min(chunkSize, buffer.length - chunkBody);
+      break;
+    }
+    offset = chunkBody + chunkSize + (chunkSize % 2);
+  }
+
+  if (dataStart < 0 || dataLength <= 0) {
+    throw new Error("WAV data chunk not found");
+  }
+  if (audioFormat !== 1 || bitsPerSample !== 16) {
+    throw new Error(`Unsupported WAV format=${audioFormat} bits=${bitsPerSample}`);
+  }
+
+  const bytesPerFrame = numChannels * 2;
+  const frameCount = Math.floor(dataLength / bytesPerFrame);
+  const mono = new Int16Array(frameCount);
+
+  for (let i = 0; i < frameCount; i++) {
+    let sum = 0;
+    const base = dataStart + i * bytesPerFrame;
+    for (let ch = 0; ch < numChannels; ch++) {
+      sum += buffer.readInt16LE(base + ch * 2);
+    }
+    mono[i] = Math.round(sum / numChannels);
+  }
+
+  return { sampleRate, samples: mono };
+}
+
+function trimSilence(samples, sampleRate, padMs = 60) {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const abs = Math.abs(samples[i]);
+    if (abs > peak) peak = abs;
+  }
+  if (peak === 0) return samples;
+
+  const threshold = Math.max(180, Math.round(peak * 0.015));
+  let start = 0;
+  while (start < samples.length && Math.abs(samples[start]) < threshold) {
+    start++;
+  }
+  let end = samples.length - 1;
+  while (end > start && Math.abs(samples[end]) < threshold) {
+    end--;
+  }
+
+  const pad = Math.round((sampleRate * padMs) / 1000);
+  start = Math.max(0, start - pad);
+  end = Math.min(samples.length - 1, end + pad);
+  return samples.slice(start, end + 1);
+}
+
+function downsample(samples, srcRate, dstRate) {
+  if (srcRate <= dstRate) {
+    return { sampleRate: srcRate, samples };
+  }
+  const ratio = srcRate / dstRate;
+  const outLen = Math.max(1, Math.floor(samples.length / ratio));
+  const out = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const srcPos = i * ratio;
+    const idx = Math.floor(srcPos);
+    const frac = srcPos - idx;
+    const s0 = samples[idx] ?? 0;
+    const s1 = samples[Math.min(samples.length - 1, idx + 1)] ?? s0;
+    out[i] = Math.round(s0 + (s1 - s0) * frac);
+  }
+  return { sampleRate: dstRate, samples: out };
+}
+
+function encodeWavPcm16(samples, sampleRate) {
+  const dataBytes = samples.length * 2;
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < samples.length; i++) {
+    buf.writeInt16LE(Math.max(-32768, Math.min(32767, samples[i])), 44 + i * 2);
+  }
+  return buf;
+}
+
+function writeCompactWav(filePath, rawBuffer) {
+  const parsed = parseWavPcm16(rawBuffer);
+  const trimmed = trimSilence(parsed.samples, parsed.sampleRate, 60);
+  const resampled = downsample(trimmed, parsed.sampleRate, TARGET_SAMPLE_RATE);
+  const out = encodeWavPcm16(resampled.samples, resampled.sampleRate);
+  ensureDir(filePath);
+  fs.writeFileSync(filePath, out);
+  return out.length;
+}
+
+function splitBySilence(samples, sampleRate, expectedCount) {
+  const winSize = Math.max(1, Math.round(sampleRate * 0.02)); // 20 ms
+  const numWins = Math.floor(samples.length / winSize);
+  const rms = new Float32Array(numWins);
+  let maxRms = 0;
+
+  for (let w = 0; w < numWins; w++) {
+    let sumSq = 0;
+    const base = w * winSize;
+    for (let i = 0; i < winSize; i++) {
+      const s = samples[base + i];
+      sumSq += s * s;
+    }
+    const r = Math.sqrt(sumSq / winSize);
+    rms[w] = r;
+    if (r > maxRms) maxRms = r;
+  }
+
+  const ratios = [0.025, 0.035, 0.05, 0.018, 0.07, 0.012];
+  const minGapsMs = [420, 320, 550, 260, 700, 220, 900];
+  const minSpeechMs = 90;
+  const padWins = Math.round(60 / 20); // 60 ms
+
+  let closest = null;
+
+  for (const ratio of ratios) {
+    const threshold = Math.max(140, maxRms * ratio);
+    for (const minGapMs of minGapsMs) {
+      const minGapWins = Math.ceil(minGapMs / 20);
+      const minSpeechWins = Math.ceil(minSpeechMs / 20);
+
+      // Build initial speech runs
+      const rawRuns = [];
+      let inSpeech = false;
+      let start = 0;
+      for (let w = 0; w < numWins; w++) {
+        if (rms[w] >= threshold) {
+          if (!inSpeech) {
+            inSpeech = true;
+            start = w;
+          }
+        } else if (inSpeech) {
+          rawRuns.push([start, w - 1]);
+          inSpeech = false;
+        }
+      }
+      if (inSpeech) rawRuns.push([start, numWins - 1]);
+
+      // Merge runs separated by gaps shorter than minGapWins
+      const merged = [];
+      for (const run of rawRuns) {
+        if (merged.length === 0) {
+          merged.push([...run]);
+        } else {
+          const prev = merged[merged.length - 1];
+          if (run[0] - prev[1] - 1 < minGapWins) {
+            prev[1] = run[1];
+          } else {
+            merged.push([...run]);
+          }
+        }
+      }
+
+      // Drop tiny clicks/noise bursts
+      const filtered = merged.filter((r) => r[1] - r[0] + 1 >= minSpeechWins);
+      if (
+        closest === null ||
+        Math.abs(filtered.length - expectedCount) < Math.abs(closest - expectedCount)
+      ) {
+        closest = filtered.length;
+      }
+
+      if (filtered.length === expectedCount) {
+        const slices = filtered.map((run, idx) => {
+          const prevEnd = idx > 0 ? filtered[idx - 1][1] : 0;
+          const nextStart =
+            idx < filtered.length - 1 ? filtered[idx + 1][0] : numWins - 1;
+          const midLeft = idx > 0 ? Math.floor((prevEnd + run[0]) / 2) : 0;
+          const midRight =
+            idx < filtered.length - 1
+              ? Math.floor((run[1] + nextStart) / 2)
+              : numWins - 1;
+
+          const sWin = Math.max(midLeft, run[0] - padWins);
+          const eWin = Math.min(midRight, run[1] + padWins);
+          const sIdx = sWin * winSize;
+          const eIdx = Math.min(samples.length, (eWin + 1) * winSize);
+          return samples.slice(sIdx, eIdx);
+        });
+        return { slices, ratio, minGapMs };
+      }
+    }
+  }
+
+  return { slices: null, closest };
+}
+
+function buildManifest() {
+  const manifest = { accents: {}, drills: {} };
+
+  const accentsDir = path.join(AUDIO_DIR, "accents");
+  if (fs.existsSync(accentsDir)) {
+    for (const file of fs.readdirSync(accentsDir).sort()) {
+      if (!file.endsWith(".wav")) continue;
+      const full = path.join(accentsDir, file);
+      if (fileReady(full)) {
+        const id = file.slice(0, -4);
+        manifest.accents[id] = `/audio/accents/${file}`;
+      }
+    }
+  }
+
+  const drillsDir = path.join(AUDIO_DIR, "drills");
+  if (fs.existsSync(drillsDir)) {
+    for (const deckId of fs.readdirSync(drillsDir).sort()) {
+      const deckDir = path.join(drillsDir, deckId);
+      if (!fs.statSync(deckDir).isDirectory()) continue;
+      const entry = { words: {} };
+      for (const file of fs.readdirSync(deckDir).sort()) {
+        if (!file.endsWith(".wav")) continue;
+        const full = path.join(deckDir, file);
+        if (!fileReady(full)) continue;
+        if (file === "sentence.wav") {
+          entry.sentence = `/audio/drills/${deckId}/sentence.wav`;
+        } else {
+          entry.words[file.slice(0, -4)] = `/audio/drills/${deckId}/${file}`;
+        }
+      }
+      if (entry.sentence || Object.keys(entry.words).length > 0) {
+        manifest.drills[deckId] = entry;
+      }
+    }
+  }
+
+  ensureDir(MANIFEST_PATH);
+  fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+  return manifest;
+}
+
+function computeDirStats(dir) {
+  let count = 0;
+  let totalBytes = 0;
+  if (!fs.existsSync(dir)) return { count, totalBytes };
+  const stack = [dir];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    for (const name of fs.readdirSync(cur)) {
+      const full = path.join(cur, name);
+      const st = fs.statSync(full);
+      if (st.isDirectory()) stack.push(full);
+      else if (name.endsWith(".wav")) {
+        count++;
+        totalBytes += st.size;
+      }
+    }
+  }
+  return { count, totalBytes };
+}
+
+async function main() {
+  const apiKey = readApiKey();
+  if (!apiKey) {
+    console.warn("GEMINI_API_KEY not found in .env.local — rebuilding manifest only.");
+    buildManifest();
+    return;
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { apiVersion: "v1beta" },
+  });
+
+  const exhaustedModels = new Set();
+
+  async function synthesize(text, style, voice, languageCode) {
+    for (const model of MODELS) {
+      if (exhaustedModels.has(model)) continue;
+      try {
+        const interaction = await ai.interactions.create(
+          {
+            model,
+            store: false,
+            input: [
+              {
+                type: "user_input",
+                content: [
+                  {
+                    type: "text",
+                    text,
+                    annotations: [
+                      {
+                        type: "speech_metadata",
+                        style,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            response_format: { type: "audio" },
+            generation_config: {
+              speech_config: [{ voice, language: languageCode }],
+            },
+            api_version: "v1beta",
+          },
+          { maxRetries: 0, timeout_ms: 30000 }
+        );
+        const audioData = interaction.output_audio?.data;
+        if (!audioData) {
+          throw new Error(`${model} returned empty audio`);
+        }
+        return { model, buffer: Buffer.from(audioData, "base64") };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const is429 = msg.includes("429") || msg.toLowerCase().includes("rate limit");
+        if (is429) exhaustedModels.add(model);
+        console.warn(`  [skip ${model}] ${is429 ? "429 rate limit" : msg.slice(0, 140)}`);
+      }
+    }
+    return null;
+  }
+
+  let callsMade = 0;
+
+  // 1. 5 Sound Drill Practice Sentences (1 call per deck)
+  console.log("=== 1/3 Sound Drill Sentences ===");
+  for (const deck of DRILL_DECKS) {
+    const outPath = path.join(AUDIO_DIR, "drills", deck.id, "sentence.wav");
+    if (fileReady(outPath)) {
+      console.log(`  [cached] drills/${deck.id}/sentence.wav`);
+      continue;
+    }
+    if (exhaustedModels.size >= MODELS.length) {
+      console.log("  [stop] All TTS models exhausted.");
+      break;
+    }
+    console.log(`  [gen] drills/${deck.id}/sentence.wav`);
+    const result = await synthesize(
+      deck.sentence,
+      `warm, relaxed, natural American conversational tone; ${deck.ttsStyleCue}`,
+      "Sulafat",
+      "en-US"
+    );
+    callsMade++;
+    if (result) {
+      const bytes = writeCompactWav(outPath, result.buffer);
+      console.log(`    saved (${result.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+    }
+  }
+
+  // 2. 50 Sound Drill Single Words (2 batches of 25 words)
+  console.log("=== 2/3 Sound Drill Single Words ===");
+  const allWordEntries = [];
+  for (const deck of DRILL_DECKS) {
+    for (const word of deck.words) {
+      const outPath = path.join(
+        AUDIO_DIR,
+        "drills",
+        deck.id,
+        `${word.toLowerCase()}.wav`
+      );
+      if (!fileReady(outPath)) {
+        allWordEntries.push({ deckId: deck.id, word: word.toLowerCase(), outPath });
+      }
+    }
+  }
+
+  if (allWordEntries.length === 0) {
+    console.log("  [cached] All 50 single-word clips already exist.");
+  } else {
+    const batchSize = 25;
+    for (let i = 0; i < allWordEntries.length; i += batchSize) {
+      if (exhaustedModels.size >= MODELS.length) {
+        console.log("  [stop] All TTS models exhausted.");
+        break;
+      }
+      const batch = allWordEntries.slice(i, i + batchSize);
+      const batchLabel = `batch ${Math.floor(i / batchSize) + 1} (${batch.length} words)`;
+      const text = batch.map((e) => `${e.word}.`).join("\n\n...\n\n");
+      const style =
+        "warm, clear, natural American English pronunciation coach reading isolated vocabulary words. Pronounce each word once clearly and naturally, followed by a FULL 1.5 second silent pause before the next word. Do not say numbers or extra words.";
+      console.log(`  [gen] ${batchLabel}: ${batch.map((b) => b.word).join(", ")}`);
+      const result = await synthesize(text, style, "Sulafat", "en-US");
+      callsMade++;
+      if (!result) continue;
+
+      const parsed = parseWavPcm16(result.buffer);
+      const split = splitBySilence(parsed.samples, parsed.sampleRate, batch.length);
+      if (!split.slices) {
+        // Save debug WAV to scratch so we can inspect/re-split without wasting quota
+        const scratchDir = path.join(ROOT, ".tmp-audio-batches");
+        fs.mkdirSync(scratchDir, { recursive: true });
+        const debugFile = path.join(scratchDir, `batch-${Math.floor(i / batchSize) + 1}.wav`);
+        fs.writeFileSync(debugFile, result.buffer);
+        console.warn(
+          `    [split mismatch] expected ${batch.length} segments, closest was ${split.closest}. Saved raw batch to ${debugFile}`
+        );
+        continue;
+      }
+
+      let totalBatchBytes = 0;
+      for (let j = 0; j < batch.length; j++) {
+        const trimmed = trimSilence(split.slices[j], parsed.sampleRate, 60);
+        const resampled = downsample(trimmed, parsed.sampleRate, TARGET_SAMPLE_RATE);
+        const wav = encodeWavPcm16(resampled.samples, resampled.sampleRate);
+        ensureDir(batch[j].outPath);
+        fs.writeFileSync(batch[j].outPath, wav);
+        totalBatchBytes += wav.length;
+      }
+      console.log(
+        `    saved ${batch.length} words (${result.model}, ratio=${split.ratio}, gap=${split.minGapMs}ms, ${(totalBatchBytes / 1024).toFixed(1)} KB total)`
+      );
+    }
+  }
+
+  // 3. 5 Accent Previews (1 call per accent)
+  console.log("=== 3/3 Accent Previews ===");
+  for (const accent of ACCENTS) {
+    const outPath = path.join(AUDIO_DIR, "accents", `${accent.id}.wav`);
+    if (fileReady(outPath)) {
+      console.log(`  [cached] accents/${accent.id}.wav`);
+      continue;
+    }
+    if (exhaustedModels.size >= MODELS.length) {
+      console.log("  [stop] All TTS models exhausted.");
+      break;
+    }
+    console.log(`  [gen] accents/${accent.id}.wav`);
+    const result = await synthesize(
+      accent.previewLine,
+      accent.previewStyle,
+      accent.fallbackVoice,
+      accent.languageCode
+    );
+    callsMade++;
+    if (result) {
+      const bytes = writeCompactWav(outPath, result.buffer);
+      console.log(`    saved (${result.model}, ${(bytes / 1024).toFixed(1)} KB)`);
+    }
+  }
+
+  const manifest = buildManifest();
+  const stats = computeDirStats(AUDIO_DIR);
+  const wordCount = Object.values(manifest.drills).reduce(
+    (sum, d) => sum + Object.keys(d.words ?? {}).length,
+    0
+  );
+  const sentenceCount = Object.values(manifest.drills).filter((d) => d.sentence).length;
+  const accentCount = Object.keys(manifest.accents).length;
+
+  console.log("=== Summary ===");
+  console.log(`  API calls made: ${callsMade}`);
+  console.log(`  Sentences: ${sentenceCount}/5`);
+  console.log(`  Words: ${wordCount}/50`);
+  console.log(`  Accents: ${accentCount}/5`);
+  console.log(
+    `  Total files: ${stats.count} (${(stats.totalBytes / 1024 / 1024).toFixed(2)} MB)`
+  );
+  console.log(`  Manifest written to ${MANIFEST_PATH}`);
+}
+
+main().catch((err) => {
+  console.error("Failed:", err instanceof Error ? err.message : err);
+  process.exit(1);
+});

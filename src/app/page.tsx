@@ -31,6 +31,7 @@ import {
   loadStreak,
   recordPracticeToday,
   savePhrasebook,
+  togglePhrasebookItem,
 } from "@/lib/local-progress";
 import {
   SAMPLE_CONFIG,
@@ -289,6 +290,17 @@ export default function HomePage() {
     setStreak(recordPracticeToday());
   }, []);
 
+  const savedPhrases = phrasebook.map((p) => p.phrase.trim().toLowerCase());
+
+  const handleTogglePhrasebookItem = useCallback(
+    (item: Omit<PhrasebookItem, "id" | "createdAt" | "mastered">) => {
+      const result = togglePhrasebookItem(item);
+      setPhrasebook(result.items);
+      return result.saved;
+    },
+    []
+  );
+
   // If the live session failed before staying active, return cleanly to setup with error shown
   useEffect(() => {
     if (view === "call" && live.status === "error") {
@@ -489,6 +501,11 @@ export default function HomePage() {
             >
               <Bookmark className="h-3.5 w-3.5 text-[#0B162C]/75 dark:text-slate-300" />
               <span className="hidden sm:inline">Phrasebook</span>
+              {phrasebook.length > 0 && (
+                <span className="rounded-full bg-[#F2EFE7] px-1.5 py-0.5 text-[10px] font-bold text-[#0B162C] dark:bg-[#16233E] dark:text-[#D8BE82]">
+                  {phrasebook.length}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -578,6 +595,7 @@ export default function HomePage() {
             nativeLanguage={resolveNativeLanguage(config)}
             apiConfigured={apiConfigured}
             isOnline={isOnline}
+            savedPhrases={savedPhrases}
             onChangeNativeLanguage={(lang: NativeLanguageId) =>
               setConfig((prev) => ({
                 ...prev,
@@ -587,17 +605,8 @@ export default function HomePage() {
             }
             onBack={() => setView("setup")}
             onPracticeComplete={handlePracticeComplete}
-            onSaveToPhrasebook={(phrase, note, sourceTitle) => {
-              const next = addItemsToPhrasebook([
-                {
-                  kind: "word",
-                  phrase,
-                  note,
-                  sourceTitle,
-                },
-              ]);
-              setPhrasebook(next);
-            }}
+            onTogglePhrasebookItem={handleTogglePhrasebookItem}
+            onOpenPhrasebook={() => setShowPhrasebook(true)}
           />
         )}
 
@@ -647,6 +656,8 @@ export default function HomePage() {
             error={feedbackError}
             isSample={feedbackIsSample}
             streakDays={streak.currentStreak}
+            savedPhrases={savedPhrases}
+            onTogglePhrasebookItem={handleTogglePhrasebookItem}
             onOpenSupport={() => setShowSupportModal(true)}
             onPracticeAgain={() => {
               if (activeTeleprompterMeta) {

@@ -90,7 +90,8 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         "Content-Type": cached.mimeType,
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control":
+          "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
         "X-Drill-Audio-Cache": "HIT",
       },
     });
@@ -126,37 +127,40 @@ export async function GET(request: Request) {
       httpOptions: { apiVersion: "v1beta" },
     });
 
-    const interaction = await ai.interactions.create({
-      model: "gemini-3.8-flash-lite-tts",
-      store: false,
-      input: [
-        {
-          type: "user_input",
-          content: [
+    const interaction = await ai.interactions.create(
+      {
+        model: "gemini-3.8-flash-lite-tts",
+        store: false,
+        input: [
+          {
+            type: "user_input",
+            content: [
+              {
+                type: "text",
+                text: spokenText,
+                annotations: [
+                  {
+                    type: "speech_metadata",
+                    style,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        response_format: { type: "audio" },
+        generation_config: {
+          speech_config: [
             {
-              type: "text",
-              text: spokenText,
-              annotations: [
-                {
-                  type: "speech_metadata",
-                  style,
-                },
-              ],
+              voice: accent.fallbackVoice,
+              language: accent.languageCode,
             },
           ],
         },
-      ],
-      response_format: { type: "audio" },
-      generation_config: {
-        speech_config: [
-          {
-            voice: accent.fallbackVoice,
-            language: accent.languageCode,
-          },
-        ],
+        api_version: "v1beta",
       },
-      api_version: "v1beta",
-    });
+      { maxRetries: 0, timeout_ms: 8000 }
+    );
 
     const audioData = interaction.output_audio?.data;
     if (!audioData) {
@@ -172,7 +176,8 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         "Content-Type": mimeType,
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control":
+          "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
         "X-Drill-Audio-Cache": "MISS",
       },
     });

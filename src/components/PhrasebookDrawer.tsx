@@ -214,11 +214,14 @@ export function PhrasebookDrawer({
       .catch(() => {});
 
     setLoadingId(item.id);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
     try {
       const res = await fetch("/api/phrasebook-audio", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phrase: item.phrase, accentId }),
+        signal: controller.signal,
       });
       if (!res.ok) throw new Error("Audio unavailable");
       const blob = await res.blob();
@@ -227,6 +230,8 @@ export function PhrasebookDrawer({
       playUrl(url);
     } catch {
       playBrowserFallback(item.id, item.phrase, seq);
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 

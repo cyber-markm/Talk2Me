@@ -139,3 +139,34 @@ export function addItemsToPhrasebook(
   savePhrasebook(next);
   return next;
 }
+
+export function removePhraseFromPhrasebook(phrase: string): PhrasebookItem[] {
+  const target = phrase.trim().toLowerCase();
+  const existing = loadPhrasebook();
+  if (!target) return existing;
+  const next = existing.filter(
+    (item) => item.phrase.trim().toLowerCase() !== target
+  );
+  if (next.length !== existing.length) {
+    savePhrasebook(next);
+  }
+  return next;
+}
+
+export function togglePhrasebookItem(
+  item: Omit<PhrasebookItem, "id" | "createdAt" | "mastered">
+): { items: PhrasebookItem[]; saved: boolean } {
+  const key = item.phrase.trim().toLowerCase();
+  if (!key) {
+    return { items: loadPhrasebook(), saved: false };
+  }
+  const existing = loadPhrasebook();
+  const exists = existing.some((p) => p.phrase.trim().toLowerCase() === key);
+  if (exists) {
+    const next = existing.filter((p) => p.phrase.trim().toLowerCase() !== key);
+    savePhrasebook(next);
+    return { items: next, saved: false };
+  }
+  const next = addItemsToPhrasebook([item]);
+  return { items: next, saved: true };
+}
