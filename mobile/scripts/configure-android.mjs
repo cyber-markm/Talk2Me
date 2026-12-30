@@ -206,24 +206,21 @@ fs.writeFileSync(
     <color name="colorPrimary">#0B162C</color>
     <color name="colorPrimaryDark">#050914</color>
     <color name="colorAccent">#D8BE82</color>
-    <color name="ic_launcher_background">#0B162C</color>
 </resources>
 `,
   "utf8"
 );
 
 const bgDrawablePath = path.join(valuesDir, "ic_launcher_background.xml");
-if (fs.existsSync(bgDrawablePath)) {
-  fs.writeFileSync(
-    bgDrawablePath,
-    `<?xml version="1.0" encoding="utf-8"?>
+fs.writeFileSync(
+  bgDrawablePath,
+  `<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#0B162C</color>
 </resources>
 `,
-    "utf8"
-  );
-}
+  "utf8"
+);
 
 // 3. Generate Midnight Navy + Champagne Gold mipmap launcher icons
 const densities = [
