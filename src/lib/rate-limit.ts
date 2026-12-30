@@ -31,8 +31,14 @@ export const DAILY_LIMITS = {
   tpScore: parseEnvInt("DAILY_TELEPROMPTER_SCORE_LIMIT", 10),
 };
 
-const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL?.trim() || "";
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() || "";
+const UPSTASH_URL =
+  process.env.UPSTASH_REDIS_REST_URL?.trim() ||
+  process.env.KV_REST_API_URL?.trim() ||
+  "";
+const UPSTASH_TOKEN =
+  process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
+  process.env.KV_REST_API_TOKEN?.trim() ||
+  "";
 const HAS_UPSTASH = Boolean(UPSTASH_URL && UPSTASH_TOKEN);
 
 // In-memory fallback stores for local development / single-server deploys
