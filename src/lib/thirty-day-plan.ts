@@ -46,7 +46,7 @@ export const PROGRAM_WEEKS: ProgramWeekMeta[] = [
   },
   {
     week: 2,
-    title: "Natural Work & BPO Phrasing",
+    title: "Natural Everyday & Work Phrasing",
     subtitle: "Swap literal habits for global English",
     days: [8, 9, 10, 11, 12, 13, 14],
     milestoneDay: 14,
@@ -255,21 +255,21 @@ export const THIRTY_DAY_PLAN: ProgramDay[] = [
     ],
   },
 
-  // Week 2: Natural Work & BPO Phrasing
+  // Week 2: Natural Everyday & Work Phrasing
   {
     day: 8,
     week: 2,
-    title: "Warm Call Center Openers",
+    title: "Polite, Natural Phone Openers",
     focus: "Swap 'for a while' and 'revert back' for smooth global phrasing.",
     minutes: 4,
     bisayaNote:
       "Sayon ra i-upgrade ang imong call habits: pulihi og 'just a moment' ug 'follow up' para mainiton paminawon.",
     tagalogNote:
-      "Madaling i-upgrade ang BPO habits: palitan ng 'just a moment' at 'follow up' para mas natural sa foreign callers.",
+      "Madaling i-upgrade ang common phone habits: palitan ng 'just a moment' at 'follow up' para mas natural sa foreign speakers.",
     tasks: [
       {
-        label: "Study Work & BPO Native Upgrades",
-        detail: "Listen to 5 Work & BPO cards and save your top 2 to Phrasebook.",
+        label: "Study Work & Calls Native Upgrades",
+        detail: "Listen to 5 Work & Calls cards and save your top 2 to Phrasebook.",
         target: "phrase-upgrades",
         buttonLabel: "Open Upgrades",
       },
@@ -293,7 +293,7 @@ export const THIRTY_DAY_PLAN: ProgramDay[] = [
       "Tandaan: 'fill UP' sa baso, 'fill OUT' sa form. Maliit na tweak pero malakas ang dating sa work calls.",
     tasks: [
       {
-        label: "Practice Work & BPO Upgrades again",
+        label: "Practice Work & Calls Upgrades again",
         detail: "Record the example-in-context sentences and play them back.",
         target: "phrase-upgrades",
         buttonLabel: "Open Upgrades",
@@ -646,16 +646,16 @@ export const THIRTY_DAY_PLAN: ProgramDay[] = [
   {
     day: 23,
     week: 4,
-    title: "Handling Tough Customers",
-    focus: "Practice empathy-first answers for BPO and client support interviews.",
+    title: "Handling Tough Conversations Calmly",
+    focus: "Practice empathy-first answers for tough situations, teammates, or everyday conflict.",
     minutes: 5,
     bisayaNote:
-      "Sugod pirmi sa pagpaminaw ug pagsabot sa customer usa ka mohatag og solusyon — mao nay ganahan sa HR.",
+      "Sugod pirmi sa pagpaminaw ug pagsabot usa ka mohatag og solusyon — mao nay ganahan paminawon bisan asa.",
     tagalogNote:
-      "Unahin lagi ang empathy at kalmadong tono bago ang solution — ito ang hinahanap ng international recruiters.",
+      "Unahin lagi ang empathy at kalmadong tono bago ang solution — malakas ang impact nito sa kahit anong interview.",
     tasks: [
       {
-        label: "Run BPO / CSR Offline Interview",
+        label: "Run an Offline Interview track",
         detail: "Record 2 answers focusing on Situation, Action, and Result.",
         target: "offline-interview",
         buttonLabel: "Open Interview",

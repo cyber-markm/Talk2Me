@@ -382,6 +382,7 @@ export interface ProgressCardInput {
   phrasebookCount: number;
   last7Active: boolean[];
   unlockedBadges: string[];
+  accentLabel?: string;
 }
 
 function buildProgressCardCanvas(input: ProgressCardInput): HTMLCanvasElement {
@@ -499,12 +500,18 @@ function buildProgressCardCanvas(input: ProgressCardInput): HTMLCanvasElement {
   ctx.font = `700 20px ${fontFamily}`;
   ctx.fillText("TOTAL XP", cx, cy + 56);
 
-  // Rank Title
+  // Rank Title + optional Active Accent subtitle
   ctx.fillStyle = "#F4F2EC";
   ctx.font = `800 42px ${fontFamily}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(input.rankTitle, cx, 514);
+  ctx.fillText(input.rankTitle, cx, 504);
+
+  if (input.accentLabel) {
+    ctx.fillStyle = "#D8BE82";
+    ctx.font = `700 20px ${fontFamily}`;
+    ctx.fillText(`Active Accent: ${input.accentLabel}`, cx, 556);
+  }
 
   // 30-Day Offline Program bar
   const daysDone = Math.max(0, Math.min(30, Math.round(input.programDaysDone)));

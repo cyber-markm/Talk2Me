@@ -8,11 +8,13 @@ import {
   BookmarkCheck,
   Check,
   CheckCircle2,
+  Globe2,
   Mic,
   Square,
   Volume2,
   WifiOff,
 } from "lucide-react";
+import { getAccentById } from "@/lib/accents";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import {
@@ -20,13 +22,14 @@ import {
   PHRASE_UPGRADE_CATEGORIES,
   type PhraseUpgradeCategory,
 } from "@/lib/phrase-upgrades";
-import type { NativeLanguageId } from "@/lib/types";
+import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 const OFFLINE_UPGRADES: Record<string, string> =
   (offlineAudioManifest as { upgrades?: Record<string, string> }).upgrades ??
   {};
 
 interface PhraseUpgradesStageProps {
+  accentId: AccentId;
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
   onChangeNativeLanguage: (lang: NativeLanguageId) => void;
@@ -43,6 +46,7 @@ interface PhraseUpgradesStageProps {
 }
 
 export function PhraseUpgradesStage({
+  accentId,
   nativeLanguage,
   savedPhrases,
   onChangeNativeLanguage,
@@ -51,6 +55,7 @@ export function PhraseUpgradesStage({
   onTogglePhrasebookItem,
   onOpenPhrasebook,
 }: PhraseUpgradesStageProps) {
+  const accent = getAccentById(accentId);
   const [category, setCategory] = useState<PhraseUpgradeCategory>("All");
   const [cardIndex, setCardIndex] = useState(0);
   const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
@@ -180,12 +185,13 @@ export function PhraseUpgradesStage({
       try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(activeCard.sayThis);
-        utterance.lang = "en-US";
+        utterance.lang = accent.languageCode;
         utterance.rate = speechSpeed === "slow" ? 0.78 : 0.94;
         const voices = window.speechSynthesis.getVoices();
         const match =
-          voices.find((v) => v.lang.toLowerCase() === "en-us") ??
-          voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
+          voices.find(
+            (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
+          ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
         if (match) utterance.voice = match;
         utterance.onend = () => {
           if (seq === seqRef.current) setIsSpeaking(false);
@@ -373,6 +379,10 @@ export function PhraseUpgradesStage({
             })}
           </div>
 
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+            <Globe2 className="h-3 w-3" />
+            {accent.regionBadge} · {accent.shortLabel}
+          </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
             {hasOfflineVoice ? (
               <>

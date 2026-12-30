@@ -26,7 +26,7 @@ function formatSeconds(total: number): string {
 }
 
 export function OfflineInterviewStage({
-  initialTrackId = "bpo-csr",
+  initialTrackId = "general-hr",
   onBack,
   onPracticeComplete,
 }: OfflineInterviewStageProps) {

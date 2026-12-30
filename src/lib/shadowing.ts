@@ -62,7 +62,7 @@ export const SHADOWING_DIALOGUES: ShadowingDialogue[] = [
   {
     id: "csr-escalation",
     title: "Calm Customer Support Call",
-    tag: "Work & BPO",
+    tag: "Work & Calls",
     accentLabel: "British",
     accentVoice: "Aoede",
     accentLang: "en-GB",

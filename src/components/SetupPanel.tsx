@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   AudioWaveform,
   Briefcase,
@@ -28,16 +29,13 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { ACCENTS, type AccentOption } from "@/lib/accents";
+import { ACCENTS, getAccentById, type AccentOption } from "@/lib/accents";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { FeedbackSection } from "@/components/FeedbackSection";
 import { Talk2MeCompanion } from "@/components/Talk2MeCompanion";
 import { computeLevelInfo } from "@/lib/local-progress";
 import { playTapChime } from "@/lib/sound-fx";
 import { getNextProgramDay } from "@/lib/thirty-day-plan";
-
-const OFFLINE_ACCENTS: Record<string, string> =
-  offlineAudioManifest.accents ?? {};
 import { InstallAppBanner } from "@/components/InstallAppBanner";
 import {
   NATIVE_LANGUAGE_OPTIONS,
@@ -54,13 +52,21 @@ import {
 import type {
   AccentId,
   DailyQuestProgress,
+  NativeLanguageId,
   SessionConfig,
   StreakData,
   XpData,
 } from "@/lib/types";
 
+const OFFLINE_ACCENTS: Record<string, string> =
+  offlineAudioManifest.accents ?? {};
+
 interface SetupPanelProps {
   config: SessionConfig;
+  setupMode: null | "conversation" | "interview";
+  onChangeSetupMode: (mode: null | "conversation" | "interview") => void;
+  onSelectAccent: (accentId: AccentId) => void;
+  onSelectNativeLanguage: (lang: NativeLanguageId) => void;
   streak: StreakData;
   xpData: XpData;
   dailyQuests: DailyQuestProgress;
@@ -119,6 +125,10 @@ function SectionHeading({
 
 export function SetupPanel({
   config,
+  setupMode,
+  onChangeSetupMode,
+  onSelectAccent,
+  onSelectNativeLanguage,
   streak,
   xpData,
   dailyQuests,
@@ -162,6 +172,7 @@ export function SetupPanel({
   const programDoneCount = completedProgramDays.length;
   const programPct = Math.round((programDoneCount / 30) * 100);
   const nextProgramDay = getNextProgramDay(completedProgramDays);
+  const activeAccent = getAccentById(config.accentId);
   const questsDoneCount =
     Number(dailyQuests.warmup) +
     Number(dailyQuests.drill) +
@@ -173,6 +184,7 @@ export function SetupPanel({
       : questsDoneCount > 0 || streak.currentStreak > 0
         ? "cheering"
         : "ready";
+
   const [showJobDetails, setShowJobDetails] = useState(
     Boolean(
       config.targetRole || config.jobDescription || config.candidateBackground
@@ -181,6 +193,7 @@ export function SetupPanel({
   const [showCustomScenario, setShowCustomScenario] = useState(
     Boolean(config.customScenario)
   );
+  const [showAccentSwitcher, setShowAccentSwitcher] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [scenarioSearch, setScenarioSearch] = useState("");
   const [showAllScenarios, setShowAllScenarios] = useState(false);
@@ -371,8 +384,37 @@ export function SetupPanel({
     }
   };
 
+  const openModeSetup = (mode: "conversation" | "interview") => {
+    playTapChime();
+    const isAlreadyRightPool =
+      mode === "interview"
+        ? INTERVIEW_TRACKS.some((t) => t.id === config.scenarioId)
+        : CONVERSATION_SCENARIOS.some((s) => s.id === config.scenarioId);
+    const nextScenarioId = isAlreadyRightPool
+      ? config.scenarioId
+      : mode === "interview"
+        ? INTERVIEW_TRACKS[0].id
+        : CONVERSATION_SCENARIOS[0].id;
+    onChange({
+      ...config,
+      mode,
+      scenarioId: nextScenarioId,
+    });
+    setShowAccentSwitcher(false);
+    onChangeSetupMode(mode);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const activeLanguage = resolveNativeLanguage(config);
+  const activeLanguageOption =
+    NATIVE_LANGUAGE_OPTIONS.find((opt) => opt.id === activeLanguage) ??
+    NATIVE_LANGUAGE_OPTIONS[0];
+
+  const activeMode = setupMode ?? config.mode;
   const filteredScenarios =
-    config.mode === "interview"
+    activeMode === "interview"
       ? INTERVIEW_TRACKS
       : CONVERSATION_SCENARIOS.filter((item) => {
           const matchesCategory =
@@ -388,7 +430,7 @@ export function SetupPanel({
         });
 
   const canCollapseScenarios =
-    config.mode === "conversation" &&
+    activeMode === "conversation" &&
     activeCategory === "All" &&
     scenarioSearch.trim() === "";
 
@@ -405,35 +447,760 @@ export function SetupPanel({
   })();
 
   const hasCustomScenario =
-    config.mode === "conversation" && Boolean(config.customScenario?.trim());
+    activeMode === "conversation" && Boolean(config.customScenario?.trim());
   const selectedScenarioTitle = hasCustomScenario
     ? "Custom Topic"
     : (
-        config.mode === "interview" ? INTERVIEW_TRACKS : CONVERSATION_SCENARIOS
+        activeMode === "interview" ? INTERVIEW_TRACKS : CONVERSATION_SCENARIOS
       ).find((item) => item.id === config.scenarioId)?.title;
-  const selectedAccentLabel =
-    ACCENTS.find((a) => a.id === config.accentId)?.shortLabel ?? "American";
-  const activeLanguage = resolveNativeLanguage(config);
-  const activeLanguageOption =
-    NATIVE_LANGUAGE_OPTIONS.find((opt) => opt.id === activeLanguage) ??
-    NATIVE_LANGUAGE_OPTIONS[0];
 
-  const switchMode = (mode: "conversation" | "interview") => {
-    const defaultScenario =
-      mode === "interview"
-        ? INTERVIEW_TRACKS[0].id
-        : CONVERSATION_SCENARIOS[0].id;
-    onChange({
-      ...config,
-      mode,
-      scenarioId: defaultScenario,
-    });
-  };
+  const statusBanners = (
+    <>
+      {/* Daily Limit Reached Banner */}
+      {dailyLimitReached && (
+        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] p-4 dark:!border-[#C9A962]/35 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FBF6E8] text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/12 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+              <Clock className="h-4.5 w-4.5" />
+            </div>
+            <div className="space-y-0.5 text-sm">
+              <p className="font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                {globalLimitReached
+                  ? "Today's free community live calls are full"
+                  : `You've used all ${liveCallsLimit} free AI calls for today`}
+              </p>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
+                {resetInfo ? (
+                  <>
+                    Come back at{" "}
+                    <strong className="text-[#8C6B23] dark:text-[#D8BE82]">
+                      {resetInfo.localTime}
+                    </strong>{" "}
+                    ({resetInfo.countdown}) — free AI calls refresh
+                    automatically.
+                  </>
+                ) : (
+                  "Free AI calls refresh automatically tomorrow."
+                )}{" "}
+                Meanwhile, practice unlimited with our 100% offline modes:
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onOpenWarmup}
+              className="inline-flex items-center justify-center rounded-xl bg-[#0B162C] px-3.5 py-2 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            >
+              2-Min Warm-Up
+            </button>
+            <button
+              type="button"
+              onClick={onOpenQuiz}
+              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            >
+              Quiz Game
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSoundDrills}
+              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            >
+              Sound Drills
+            </button>
+          </div>
+        </div>
+      )}
 
+      {/* Offline Banner */}
+      {!isOnline && (
+        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] p-4 dark:!border-[#C9A962]/30 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
+            <div className="space-y-0.5 text-sm">
+              <p className="font-semibold text-[#0B1324] dark:text-[#F4F2EC]">
+                You&apos;re offline right now
+              </p>
+              <p className="text-slate-600 dark:text-slate-300">
+                Live AI calls need internet, but{" "}
+                <strong>30-Day Program</strong>, <strong>Quiz Game</strong>,{" "}
+                <strong>Sound Drills</strong>, <strong>Native Upgrades</strong>,{" "}
+                <strong>Shadowing</strong>, and <strong>Teleprompter</strong>{" "}
+                all work 100% offline.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onOpenThirtyDay}
+              className="inline-flex items-center justify-center rounded-xl bg-[#0B162C] px-3.5 py-2 text-xs font-semibold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            >
+              30-Day Plan
+            </button>
+            <button
+              type="button"
+              onClick={onOpenQuiz}
+              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            >
+              Quiz Game
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* API Key Banner (if not set) */}
+      {apiConfigured === false && (
+        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] p-4 dark:!border-[#C9A962]/30 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
+            <div className="space-y-1 text-sm">
+              <p className="font-semibold text-[#0B1324] dark:text-[#F4F2EC]">
+                Voice setup needed
+              </p>
+              <p className="text-slate-600 dark:text-slate-300">
+                Add your{" "}
+                <code className="rounded border border-[#E6E0D3] bg-[#F9F7F2] px-1.5 py-0.5 text-xs font-semibold text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC]">
+                  GEMINI_API_KEY
+                </code>{" "}
+                to{" "}
+                <code className="rounded border border-[#E6E0D3] bg-[#F9F7F2] px-1.5 py-0.5 text-xs font-semibold text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC]">
+                  .env.local
+                </code>{" "}
+                and restart to start live calls.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onPreviewSample}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-4 py-2 text-xs font-semibold text-[#7A5B1A] transition hover:bg-[#F5EBD0] dark:border-[#C9A962]/35 dark:bg-[#121D35] dark:text-[#E2CB92] dark:hover:bg-[#182644]"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Sample Scorecard
+          </button>
+        </div>
+      )}
+
+      {/* Runtime error callout */}
+      {errorMessage && (
+        <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-300" />
+          <p>{errorMessage}</p>
+        </div>
+      )}
+    </>
+  );
+
+  /* ===================================================================== */
+  /* FOCUSED MODE SETUP VIEW (after clicking Live Conversation / Interview) */
+  /* ===================================================================== */
+  if (setupMode !== null) {
+    const isInterview = setupMode === "interview";
+    return (
+      <div className="mx-auto w-full max-w-4xl space-y-6 pb-8">
+        {/* Top Navigation Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              playTapChime();
+              stopPreview();
+              setShowAccentSwitcher(false);
+              onChangeSetupMode(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3.5 py-2 text-xs font-bold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/55"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Home
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] py-1 pl-3 pr-1.5 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/35 dark:bg-[#101B33] dark:text-[#E2CB92]">
+              <Globe2 className="h-3.5 w-3.5" />
+              <span>
+                {activeAccent.regionBadge} · {activeAccent.shortLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handlePreviewAccent(activeAccent.id)}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#DEC994] bg-white text-[#7A5B1A] transition hover:bg-[#F5EBD0] dark:border-[#C9A962]/35 dark:bg-[#162544] dark:text-[#D8BE82]"
+                aria-label={`Hear ${activeAccent.shortLabel} accent`}
+              >
+                {previewingAccentId === activeAccent.id ? (
+                  <Square className="h-2.5 w-2.5 fill-current" />
+                ) : (
+                  <Volume2 className="h-3 w-3" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTapChime();
+                  setShowAccentSwitcher((prev) => !prev);
+                }}
+                className="rounded-full bg-[#0B162C] px-2 py-0.5 text-[10px] font-extrabold text-[#D8BE82] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17]"
+              >
+                {showAccentSwitcher ? "Done" : "Change"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Inline Accent Switcher (only when user taps Change) */}
+        {showAccentSwitcher && (
+          <div className="glass-card space-y-3 rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+              <span>Switch Speaker Accent (saved across the whole app)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {ACCENTS.map((accent) => {
+                const active = config.accentId === accent.id;
+                const isPlaying = previewingAccentId === accent.id;
+                return (
+                  <div
+                    key={accent.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      playTapChime();
+                      onSelectAccent(accent.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onSelectAccent(accent.id);
+                      }
+                    }}
+                    className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-2.5 text-left transition ${
+                      active
+                        ? "card-selected bg-[#FBF6E8] dark:bg-[#101B33]"
+                        : "border-[#E6E0D3] bg-[#F9F7F2] hover:border-[#C29F52]/60 dark:border-[#1E2B45] dark:bg-[#080F1E]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold ${
+                          active
+                            ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17]"
+                            : "bg-[#EAE5D9] text-[#0B1324] dark:bg-[#121D35] dark:text-slate-300"
+                        }`}
+                      >
+                        {accent.regionBadge}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handlePreviewAccent(accent.id);
+                        }}
+                        className="rounded-full p-1 text-slate-500 hover:text-[#7A5B1A] dark:text-slate-300 dark:hover:text-[#D8BE82]"
+                        aria-label={`Hear ${accent.shortLabel}`}
+                      >
+                        {isPlaying ? (
+                          <Square className="h-3 w-3 fill-current" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    <span className="text-xs font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                      {accent.shortLabel}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Mode Title */}
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+            {isInterview ? (
+              <Briefcase className="h-3.5 w-3.5" />
+            ) : (
+              <MessageCircle className="h-3.5 w-3.5" />
+            )}
+            {isInterview ? "Job Interview Setup" : "Live Conversation Setup"}
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC] sm:text-3xl">
+            {isInterview
+              ? "Pick your interview track & style"
+              : "Pick a real-life topic to talk about"}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Speaking with{" "}
+            <strong className="text-[#0B1324] dark:text-[#F4F2EC]">
+              {activeAccent.label}
+            </strong>{" "}
+            · ~3–5 min · includes a 0–100 AI scorecard.
+          </p>
+        </div>
+
+        {statusBanners}
+
+        {/* Step 1: Topic or Interview Track */}
+        <section className="space-y-3.5">
+          <SectionHeading
+            step={1}
+            title={
+              isInterview
+                ? "Choose Job Interview Track"
+                : "Choose a Real-Life Topic"
+            }
+            right={
+              selectedScenarioTitle && (
+                <span className="rounded-full border border-[#E6E0D3] bg-white px-3 py-1 text-xs font-medium text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
+                  Selected:{" "}
+                  <span className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                    {selectedScenarioTitle}
+                  </span>
+                </span>
+              )
+            }
+          />
+
+          {!isInterview && (
+            <div className="space-y-3">
+              <div className="relative max-w-md">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={scenarioSearch}
+                  onChange={(e) => setScenarioSearch(e.target.value)}
+                  placeholder="Search topics (e.g. grocery, haircut, school, flight)..."
+                  className="w-full rounded-xl border border-[#E2DCD0] bg-white py-2.5 pl-10 pr-9 text-sm text-[#0B1324] placeholder-slate-400 shadow-xs outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
+                />
+                {scenarioSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setScenarioSearch("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
+                    aria-label="Clear scenario search"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {CONVERSATION_CATEGORIES.map((category) => {
+                  const active = activeCategory === category;
+                  const count =
+                    category === "All"
+                      ? CONVERSATION_SCENARIOS.length
+                      : CONVERSATION_SCENARIOS.filter(
+                          (item) => item.tag === category
+                        ).length;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => setActiveCategory(category)}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "border-[#0B162C] bg-[#0B162C] text-[#F6F3EC] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#F4F2EC]"
+                          : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52]/60 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/45"
+                      }`}
+                    >
+                      {category}{" "}
+                      <span
+                        className={`ml-0.5 text-[11px] ${
+                          active
+                            ? "text-[#D8BE82]"
+                            : "text-slate-400 dark:text-slate-500"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {scenarios.length === 0 ? (
+            <div className="glass-card flex flex-col items-center justify-center gap-2 rounded-2xl border-dashed px-4 py-10 text-center">
+              <p className="text-sm font-semibold text-[#0B1324] dark:text-[#F4F2EC]">
+                No topics match &ldquo;{scenarioSearch}&rdquo;
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setScenarioSearch("");
+                  setActiveCategory("All");
+                }}
+                className="rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-1.5 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC]"
+              >
+                Clear filter
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {scenarios.map((item) => {
+                const active = config.scenarioId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      playTapChime();
+                      onChange({ ...config, scenarioId: item.id });
+                    }}
+                    className={`glass-card glass-interactive flex flex-col justify-between rounded-2xl p-4 text-left ${
+                      active ? "card-selected" : ""
+                    }`}
+                  >
+                    <div>
+                      <span
+                        className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                          active
+                            ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/30"
+                            : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
+                        }`}
+                      >
+                        {item.tag}
+                      </span>
+                      <div className="mt-2.5 text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                        {item.title}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {canCollapseScenarios && filteredScenarios.length > 6 && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAllScenarios((prev) => !prev)}
+                className="rounded-xl border border-[#E2DCD0] bg-white px-5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
+              >
+                {showAllScenarios
+                  ? "Show fewer"
+                  : `Show all ${filteredScenarios.length} topics`}
+              </button>
+            </div>
+          )}
+
+          {!isInterview && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCustomScenario((prev) => !prev)}
+                className="glass-card glass-interactive flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left text-xs font-bold text-[#0B1324] dark:text-[#F4F2EC]"
+              >
+                <span>Or type your own situation to practice</span>
+                {showCustomScenario ? (
+                  <ChevronUp className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                )}
+              </button>
+              {showCustomScenario && (
+                <div className="glass-card mt-2 space-y-2 rounded-2xl p-4">
+                  <textarea
+                    rows={2}
+                    maxLength={300}
+                    value={config.customScenario ?? ""}
+                    onChange={(e) =>
+                      onChange({ ...config, customScenario: e.target.value })
+                    }
+                    placeholder="Example: Calling to reschedule a haircut, introducing myself to a new neighbor, or explaining my class project..."
+                    className="w-full resize-none rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
+                  />
+                  {config.customScenario?.trim() && (
+                    <div className="flex items-center justify-between text-[11px] text-[#8C6B23] dark:text-[#D8BE82]">
+                      <span>
+                        Using your custom topic instead of the cards above.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange({ ...config, customScenario: "" })
+                        }
+                        className="font-bold underline"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Interview Extra Controls */}
+        {isInterview && (
+          <section className="glass-card space-y-4 rounded-2xl p-4 sm:p-5">
+            <div className="space-y-2.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+                Interviewer Style
+              </label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {INTERVIEWER_STYLES.map((style) => {
+                  const active =
+                    (config.interviewerStyle ?? "professional") === style.id;
+                  return (
+                    <button
+                      key={style.id}
+                      type="button"
+                      onClick={() =>
+                        onChange({ ...config, interviewerStyle: style.id })
+                      }
+                      className={`rounded-xl border p-3 text-left transition ${
+                        active
+                          ? "border-[#C29F52] bg-white ring-1 ring-[#C29F52]/30 dark:border-[#C9A962] dark:bg-[#101B33] dark:ring-[#C9A962]/30"
+                          : "border-[#E6E0D3] bg-[#F9F7F2] hover:border-[#C29F52]/50 dark:border-[#1A2640] dark:bg-[#080F1E] dark:hover:border-[#C9A962]/40"
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                        {style.label}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                        {style.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowJobDetails((prev) => !prev)}
+                className="flex w-full items-center justify-between rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] px-3.5 py-2.5 text-xs font-semibold text-[#0B1324] transition hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:hover:bg-[#121D35]"
+              >
+                <span>Optional: Tailor to a real Job Description</span>
+                {showJobDetails ? (
+                  <ChevronUp className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                )}
+              </button>
+
+              {showJobDetails && (
+                <div className="mt-3 space-y-3">
+                  <input
+                    type="text"
+                    value={config.targetRole ?? ""}
+                    onChange={(e) =>
+                      onChange({ ...config, targetRole: e.target.value })
+                    }
+                    placeholder="Target role (e.g., Project Coordinator, Nurse, Virtual Assistant)"
+                    className="w-full rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
+                  />
+                  <textarea
+                    rows={3}
+                    maxLength={1200}
+                    value={config.candidateBackground ?? ""}
+                    onChange={(e) =>
+                      onChange({
+                        ...config,
+                        candidateBackground: e.target.value,
+                      })
+                    }
+                    placeholder="About you (optional): briefly mention your background, studies, or skills so the interviewer asks relevant questions..."
+                    className="w-full resize-none rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
+                  />
+                  <textarea
+                    rows={4}
+                    value={config.jobDescription ?? ""}
+                    onChange={(e) =>
+                      onChange({ ...config, jobDescription: e.target.value })
+                    }
+                    placeholder="Paste key responsibilities from the job post so the AI asks matching questions..."
+                    className="w-full resize-none rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D3] pt-3 dark:border-[#1A2640]">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                No internet or just warming up?
+              </p>
+              <button
+                type="button"
+                onClick={onOpenOfflineInterview}
+                className="rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-1.5 text-xs font-bold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+              >
+                Practice Offline (Record &amp; Replay)
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Step 2: Speed & Language Helper */}
+        <section className="space-y-3.5">
+          <SectionHeading
+            step={2}
+            title="Speed & Language Helper"
+            icon={
+              <Gauge className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+            }
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="glass-card space-y-2.5 rounded-2xl p-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Speaking Speed
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {PACE_OPTIONS.map((pace) => {
+                  const active = config.pace === pace.id;
+                  return (
+                    <button
+                      key={pace.id}
+                      type="button"
+                      onClick={() => onChange({ ...config, pace: pace.id })}
+                      className={`rounded-xl border px-2 py-2.5 text-center text-xs font-bold transition ${
+                        active
+                          ? "border-[#0B162C] bg-[#0B162C] text-[#F6F3EC] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#F4F2EC]"
+                          : "border-[#E6E0D3] bg-[#F9F7F2] text-slate-700 hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300 dark:hover:bg-[#121D35]"
+                      }`}
+                    >
+                      {pace.label.split(" ")[0]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                {PACE_OPTIONS.find((p) => p.id === config.pace)?.description}
+              </p>
+            </div>
+
+            <div className="glass-card flex flex-col justify-between gap-2.5 rounded-2xl p-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Language Helper
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {NATIVE_LANGUAGE_OPTIONS.map((opt) => {
+                  const active = activeLanguage === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        playTapChime();
+                        onSelectNativeLanguage(opt.id);
+                      }}
+                      className={`rounded-xl border px-2.5 py-2 text-center text-xs font-bold transition ${
+                        active
+                          ? "border-[#C29F52] bg-[#FBF6E8] text-[#0B1324] ring-1 ring-[#C29F52]/30 dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#F4F2EC] dark:ring-[#C9A962]/30"
+                          : "border-[#E6E0D3] bg-[#F9F7F2] text-slate-700 hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300 dark:hover:bg-[#121D35]"
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                {activeLanguageOption.description}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Sticky Frosted Glass Action Bar */}
+        <div className="glass-bar safe-pb sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-[#E2DCD0] p-3.5 dark:border-[#1E2B45] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <Headphones className="h-3.5 w-3.5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
+              <span className="truncate">
+                <strong className="text-[#8C6B23] dark:text-[#D8BE82]">
+                  {activeAccent.shortLabel}
+                </strong>{" "}
+                ·{" "}
+                <span className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                  {selectedScenarioTitle}
+                </span>
+              </span>
+            </div>
+            {isOnline && (
+              <p className="pl-5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {dailyLimitReached ? (
+                  <>
+                    {resetInfo
+                      ? `Free AI calls refresh at ${resetInfo.localTime} (${resetInfo.countdown})`
+                      : "Today's free AI calls used up — refreshes tomorrow"}{" "}
+                    ·{" "}
+                    <button
+                      type="button"
+                      onClick={onOpenSupport}
+                      className="font-bold text-[#8C6B23] underline dark:text-[#D8BE82]"
+                    >
+                      support the creator
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Est. 3–5 min per call (10 min max)
+                    {liveCallsRemaining !== null && (
+                      <>
+                        {" "}
+                        · {liveCallsRemaining} of {liveCallsLimit} free AI calls
+                        left today
+                      </>
+                    )}
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={dailyLimitReached}
+            onClick={
+              isOnline
+                ? onStartCall
+                : isInterview
+                  ? onOpenOfflineInterview
+                  : onOpenTeleprompter
+            }
+            className="btn-3d-navy inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl px-7 py-3 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+          >
+            {dailyLimitReached ? (
+              <Clock className="h-4 w-4" />
+            ) : isOnline ? (
+              <Mic className="h-4 w-4" />
+            ) : (
+              <WifiOff className="h-4 w-4" />
+            )}
+            {!isOnline
+              ? isInterview
+                ? "Practice Offline"
+                : "Open Teleprompter"
+              : dailyLimitReached
+                ? resetInfo
+                  ? `Back at ${resetInfo.shortTime}`
+                  : "Limit Reached"
+                : isInterview
+                  ? "Start Interview"
+                  : "Start Speaking"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* ===================================================================== */
+  /* CLEAN HOME HUB (calm, focused, Accent-first)                           */
+  /* ===================================================================== */
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-7 pb-8">
-      {/* Clean Hero with Midnight Navy & Champagne Gold */}
-      <div className="space-y-2 text-center sm:text-left">
+    <div className="mx-auto w-full max-w-4xl space-y-6 pb-8">
+      {/* Compact Hero */}
+      <div className="space-y-1.5 text-center sm:text-left">
         <h1 className="text-3xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC] sm:text-4xl">
           Practice speaking English{" "}
           <span className="text-[#8C6B23] underline decoration-[#C9A962]/65 decoration-2 underline-offset-4 dark:text-[#D8BE82]">
@@ -441,9 +1208,8 @@ export function SetupPanel({
           </span>
         </h1>
         <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
-          Talk with native-accented AI partners, rehearse international job
-          interviews, or build daily confidence with instant offline voice
-          drills.
+          Made for everyone — pick your speaker accent once, then practice real
+          daily chats, interviews, or 100% offline drills at your own pace.
         </p>
       </div>
 
@@ -528,12 +1294,12 @@ export function SetupPanel({
                   type="button"
                   onClick={() => {
                     playTapChime();
-                    onOpenPhraseUpgrades();
+                    onOpenQuiz();
                   }}
                   className="btn-3d-gold inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold"
                 >
-                  <MessageSquareQuote className="h-3.5 w-3.5" />
-                  Upgrades
+                  <Ear className="h-3.5 w-3.5" />
+                  Quiz Game
                 </button>
               )}
             </div>
@@ -629,6 +1395,188 @@ export function SetupPanel({
         </div>
       </div>
 
+      {/* HIGHLIGHTED ACTIVE SPEAKER ACCENT SPOTLIGHT (saved app-wide) */}
+      <section className="glass-card card-tactile space-y-4 rounded-3xl !border-[#C29F52]/65 p-4 dark:!border-[#C9A962]/50 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0B162C] text-[#D8BE82] ring-1 ring-[#C9A962]/45 dark:bg-[#162544]">
+              <Globe2 className="h-5 w-5" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+                  Active Speaker Accent
+                </h2>
+                <span className="rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+                  Saved across your app
+                </span>
+              </div>
+              <p className="text-lg font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+                {activeAccent.label}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                {activeAccent.feel}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handlePreviewAccent(activeAccent.id)}
+            className="btn-3d-gold inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold"
+          >
+            {loadingAccentId === activeAccent.id ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : previewingAccentId === activeAccent.id ? (
+              <Square className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Volume2 className="h-4 w-4" />
+            )}
+            {previewingAccentId === activeAccent.id
+              ? "Stop Preview"
+              : "Hear Voice"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {ACCENTS.map((accent) => {
+            const active = config.accentId === accent.id;
+            const isPlaying = previewingAccentId === accent.id;
+            return (
+              <div
+                key={accent.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  playTapChime();
+                  onSelectAccent(accent.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectAccent(accent.id);
+                  }
+                }}
+                className={`flex cursor-pointer items-center justify-between gap-1.5 rounded-2xl border px-3 py-2.5 transition ${
+                  active
+                    ? "card-selected bg-[#FBF6E8] dark:bg-[#101B33]"
+                    : "border-[#E6E0D3] bg-[#F9F7F2] hover:border-[#C29F52]/60 dark:border-[#1E2B45] dark:bg-[#080F1E]"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      active
+                        ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17]"
+                        : "bg-[#EAE5D9] text-[#0B1324] dark:bg-[#121D35] dark:text-slate-300"
+                    }`}
+                  >
+                    {accent.regionBadge}
+                  </span>
+                  <span className="truncate text-xs font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                    {accent.shortLabel}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handlePreviewAccent(accent.id);
+                  }}
+                  aria-label={`Hear ${accent.shortLabel} accent`}
+                  className="shrink-0 rounded-full p-1 text-slate-500 transition hover:text-[#7A5B1A] dark:text-slate-400 dark:hover:text-[#D8BE82]"
+                >
+                  {isPlaying ? (
+                    <Square className="h-3 w-3 fill-current" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {statusBanners}
+
+      {/* Mobile PWA Install Prompt */}
+      <InstallAppBanner />
+
+      {/* Live AI Practice (2 focused entry cards) */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+            Live AI Voice Practice
+          </h2>
+          {isOnline && liveCallsRemaining !== null && !dailyLimitReached && (
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {liveCallsRemaining} of {liveCallsLimit} free calls left today
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => openModeSetup("conversation")}
+            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-5 text-left"
+          >
+            <div className="flex w-full items-center justify-between">
+              <div className="rounded-xl bg-[#0B162C] p-2.5 text-[#D8BE82] dark:bg-[#162544] dark:ring-1 dark:ring-[#C9A962]/35">
+                <MessageCircle className="h-5 w-5" />
+              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2.5 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                {CONVERSATION_SCENARIOS.length} Topics · +100 XP
+              </span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-base font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                Live Conversation
+                <ArrowRight className="h-4 w-4 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                Practice everyday chats, travel, school, social banter, and work
+                with your <strong>{activeAccent.shortLabel}</strong> partner
+                (0–100 AI scorecard).
+              </p>
+            </div>
+            <span className="mt-auto text-xs font-extrabold text-[#8C6B23] dark:text-[#D8BE82]">
+              Choose Topic &amp; Start →
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openModeSetup("interview")}
+            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-5 text-left"
+          >
+            <div className="flex w-full items-center justify-between">
+              <div className="rounded-xl bg-[#0B162C] p-2.5 text-[#D8BE82] dark:bg-[#162544] dark:ring-1 dark:ring-[#C9A962]/35">
+                <Briefcase className="h-5 w-5" />
+              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2.5 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                {INTERVIEW_TRACKS.length} Tracks · +100 XP
+              </span>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-base font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                Job Interview
+                <ArrowRight className="h-4 w-4 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                Rehearse general HR, remote roles, or custom job posts with a{" "}
+                <strong>{activeAccent.shortLabel}</strong> interviewer (0–100
+                AI scorecard).
+              </p>
+            </div>
+            <span className="mt-auto text-xs font-extrabold text-[#8C6B23] dark:text-[#D8BE82]">
+              Choose Track &amp; Start →
+            </span>
+          </button>
+        </div>
+      </section>
+
       {/* Featured 30 Days to Better English Offline Program Card */}
       <div className="glass-card card-tactile flex flex-col gap-4 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 flex-1 items-start gap-3.5">
@@ -651,13 +1599,15 @@ export function SetupPanel({
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Guided 4–6 min daily plan using bundled native audio — sounds,
-              natural swaps, shadowing &amp; interviews.
+              natural phrasing, shadowing &amp; interviews.
             </p>
             <div className="flex items-center gap-2.5 pt-0.5">
               <div className="h-2 flex-1 overflow-hidden rounded-full border border-[#E6E0D3] bg-[#F2EFE7] dark:border-[#1E2B45] dark:bg-[#080F1E]">
                 <div
                   className="h-full rounded-full bg-[#C29F52] transition-all duration-500 dark:bg-[#D8BE82]"
-                  style={{ width: `${Math.max(programDoneCount > 0 ? 4 : 0, programPct)}%` }}
+                  style={{
+                    width: `${Math.max(programDoneCount > 0 ? 4 : 0, programPct)}%`,
+                  }}
                 />
               </div>
               <span className="shrink-0 text-[10px] font-extrabold text-[#8C6B23] dark:text-[#D8BE82]">
@@ -683,332 +1633,92 @@ export function SetupPanel({
         </button>
       </div>
 
-      {/* Daily Limit Reached Banner */}
-      {dailyLimitReached && (
-        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] p-4 dark:!border-[#C9A962]/35 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FBF6E8] text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/12 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
-              <Clock className="h-4.5 w-4.5" />
-            </div>
-            <div className="space-y-0.5 text-sm">
-              <p className="font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-                {globalLimitReached
-                  ? "Today's free community live calls are full"
-                  : `You've used all ${liveCallsLimit} free AI calls for today`}
-              </p>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm">
-                {resetInfo ? (
-                  <>
-                    Come back at{" "}
-                    <strong className="text-[#8C6B23] dark:text-[#D8BE82]">
-                      {resetInfo.localTime}
-                    </strong>{" "}
-                    ({resetInfo.countdown}) — free AI calls refresh
-                    automatically.
-                  </>
-                ) : (
-                  "Free AI calls refresh automatically tomorrow."
-                )}{" "}
-                Meanwhile, practice unlimited with our 100% offline modes:
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onOpenWarmup}
-              className="inline-flex items-center justify-center rounded-xl bg-[#0B162C] px-3.5 py-2 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
-            >
-              2-Min Warm-Up
-            </button>
-            <button
-              type="button"
-              onClick={onOpenPhraseUpgrades}
-              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              Native Upgrades
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSoundDrills}
-              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              Sound Drills
-            </button>
-            <button
-              type="button"
-              onClick={onOpenTeleprompter}
-              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              Teleprompter
-            </button>
-          </div>
+      {/* Self-Guided Offline Practice */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+            Self-Guided &amp; Offline Practice
+          </h2>
+          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
+            Unlimited · No AI Quota
+          </span>
         </div>
-      )}
 
-      {/* Mobile PWA Install Prompt (hidden on desktop / already installed) */}
-      <InstallAppBanner />
-
-      {/* Offline Banner */}
-      {!isOnline && (
-        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] p-4 dark:!border-[#C9A962]/30 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
-            <div className="space-y-0.5 text-sm">
-              <p className="font-semibold text-[#0B1324] dark:text-[#F4F2EC]">
-                You&apos;re offline right now
-              </p>
-              <p className="text-slate-600 dark:text-slate-300">
-                Live AI calls need internet, but{" "}
-                <strong>Teleprompter</strong>,{" "}
-                <strong>Sound Drills</strong>,{" "}
-                <strong>Offline Interviews</strong>, <strong>Phrasebook</strong>,
-                and <strong>History</strong> all work 100% offline.
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onOpenSoundDrills}
-              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              Sound Drills
-            </button>
-            <button
-              type="button"
-              onClick={onOpenOfflineInterview}
-              className="inline-flex items-center justify-center rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              Offline Interview
-            </button>
-            <button
-              type="button"
-              onClick={onOpenTeleprompter}
-              className="inline-flex items-center justify-center rounded-xl bg-[#0B162C] px-3.5 py-2 text-xs font-semibold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
-            >
-              Open Teleprompter
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* API Key Banner (if not set) */}
-      {apiConfigured === false && (
-        <div className="glass-card flex flex-col gap-3 rounded-2xl !border-[#DEC994] p-4 dark:!border-[#C9A962]/30 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
-            <div className="space-y-1 text-sm">
-              <p className="font-semibold text-[#0B1324] dark:text-[#F4F2EC]">
-                Voice setup needed
-              </p>
-              <p className="text-slate-600 dark:text-slate-300">
-                Add your{" "}
-                <code className="rounded border border-[#E6E0D3] bg-[#F9F7F2] px-1.5 py-0.5 text-xs font-semibold text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC]">
-                  GEMINI_API_KEY
-                </code>{" "}
-                to{" "}
-                <code className="rounded border border-[#E6E0D3] bg-[#F9F7F2] px-1.5 py-0.5 text-xs font-semibold text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC]">
-                  .env.local
-                </code>{" "}
-                and restart to start live calls.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onPreviewSample}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-4 py-2 text-xs font-semibold text-[#7A5B1A] transition hover:bg-[#F5EBD0] dark:border-[#C9A962]/35 dark:bg-[#121D35] dark:text-[#E2CB92] dark:hover:bg-[#182644]"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Sample Scorecard
-          </button>
-        </div>
-      )}
-
-      {/* Runtime error callout */}
-      {errorMessage && (
-        <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-300" />
-          <p>{errorMessage}</p>
-        </div>
-      )}
-
-      {/* 1. Six Interactive Practice Modes */}
-      <section className="space-y-3.5">
-        <SectionHeading step={1} title="Choose How You Want to Practice" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {/* Conversation */}
-          <button
-            type="button"
-            onClick={() => {
-              playTapChime();
-              switchMode("conversation");
-            }}
-            className={`glass-card card-tactile flex flex-col items-start gap-3 rounded-2xl p-4 text-left ${
-              config.mode === "conversation" ? "card-selected" : ""
-            }`}
-          >
-            <div className="flex w-full items-center justify-between">
-              <div
-                className={`rounded-xl p-2.5 ${
-                  config.mode === "conversation"
-                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/35"
-                    : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
-                }`}
-              >
-                <MessageCircle className="h-5 w-5" />
-              </div>
-              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                +100 XP
-              </span>
-            </div>
-            <div className="space-y-1">
-              <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                Live Conversation
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Practice everyday chats, travel, work calls, and customer
-                service (~3–5 min · 0–100 scorecard).
-              </p>
-            </div>
-          </button>
-
-          {/* Interview */}
-          <button
-            type="button"
-            onClick={() => {
-              playTapChime();
-              switchMode("interview");
-            }}
-            className={`glass-card card-tactile flex flex-col items-start gap-3 rounded-2xl p-4 text-left ${
-              config.mode === "interview" ? "card-selected" : ""
-            }`}
-          >
-            <div className="flex w-full items-center justify-between">
-              <div
-                className={`rounded-xl p-2.5 ${
-                  config.mode === "interview"
-                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/35"
-                    : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
-                }`}
-              >
-                <Briefcase className="h-5 w-5" />
-              </div>
-              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                +100 XP
-              </span>
-            </div>
-            <div className="space-y-1">
-              <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                Job Interview
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Practice real interview questions with an AI recruiter or hiring
-                manager (~3–5 min · 0–100 scorecard).
-              </p>
-            </div>
-          </button>
-
-          {/* Teleprompter Studio */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Teleprompter */}
           <button
             type="button"
             onClick={() => {
               playTapChime();
               onOpenTeleprompter();
             }}
-            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            className="glass-card card-tactile group flex flex-col items-start gap-2.5 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
-              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
-                <Tv className="h-5 w-5" />
+              <div className="rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <Tv className="h-4.5 w-4.5" />
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-full border border-[#E6E0D3] bg-[#F9F7F2] px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300">
-                  10 Scripts
-                </span>
-                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                  +60 XP
-                </span>
-              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +60 XP
+              </span>
             </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                Teleprompter
-                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Read scrolling scripts like a TV reporter, pilot, or show host.
-              </p>
+            <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+              Teleprompter
             </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Read scrolling scripts aloud like a reporter, host, or speaker.
+            </p>
           </button>
 
-          {/* Offline Sound Drills */}
+          {/* Sound Drills */}
           <button
             type="button"
             onClick={() => {
               playTapChime();
               onOpenSoundDrills();
             }}
-            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            className="glass-card card-tactile group flex flex-col items-start gap-2.5 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
-              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
-                <AudioWaveform className="h-5 w-5" />
+              <div className="rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <AudioWaveform className="h-4.5 w-4.5" />
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
-                  Offline
-                </span>
-                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                  +30 XP
-                </span>
-              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +30 XP
+              </span>
             </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                Sound Drills
-                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Master tricky P/F, B/V, TH, and vowel sounds for Bisaya &amp;
-                Tagalog speakers (self-practice · no AI score).
-              </p>
+            <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+              Sound Drills
             </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Sharpen P/F, B/V, TH, and vowel sounds with Bisaya &amp; Tagalog
+              tips.
+            </p>
           </button>
 
-          {/* Native Upgrades Deck */}
+          {/* Native Upgrades */}
           <button
             type="button"
             onClick={() => {
               playTapChime();
               onOpenPhraseUpgrades();
             }}
-            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            className="glass-card card-tactile group flex flex-col items-start gap-2.5 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
-              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
-                <MessageSquareQuote className="h-5 w-5" />
+              <div className="rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <MessageSquareQuote className="h-4.5 w-4.5" />
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
-                  Offline
-                </span>
-                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                  +30 XP
-                </span>
-              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +30 XP
+              </span>
             </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                Native Upgrades
-                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Swap Filipino-English habits for natural global phrases
-                (self-practice · no AI score).
-              </p>
+            <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+              Native Upgrades
             </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Swap stiff phrases for warm, natural everyday English.
+            </p>
           </button>
 
           {/* Shadowing Studio */}
@@ -1018,31 +1728,22 @@ export function SetupPanel({
               playTapChime();
               onOpenShadowing();
             }}
-            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left"
+            className="glass-card card-tactile group flex flex-col items-start gap-2.5 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
-              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
-                <Headphones className="h-5 w-5" />
+              <div className="rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <Headphones className="h-4.5 w-4.5" />
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
-                  Offline
-                </span>
-                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                  +30 XP
-                </span>
-              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +30 XP
+              </span>
             </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                Shadowing Studio
-                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Listen to natural native rhythm, echo each line, and compare
-                your voice (self-practice · no AI score).
-              </p>
+            <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+              Shadowing Studio
             </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Listen to native rhythm, echo each line, and compare your voice.
+            </p>
           </button>
 
           {/* Listening & Swap Quiz */}
@@ -1052,560 +1753,50 @@ export function SetupPanel({
               playTapChime();
               onOpenQuiz();
             }}
-            className="glass-card card-tactile group flex flex-col items-start gap-3 rounded-2xl p-4 text-left sm:col-span-2"
+            className="glass-card card-tactile group flex flex-col items-start gap-2.5 rounded-2xl p-4 text-left"
           >
             <div className="flex w-full items-center justify-between">
-              <div className="rounded-xl bg-[#FBF6E8] p-2.5 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
-                <Ear className="h-5 w-5" />
+              <div className="rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <Ear className="h-4.5 w-4.5" />
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
-                  Offline
-                </span>
-                <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-                  +40 XP
-                </span>
-              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +40 XP
+              </span>
             </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-1 font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                Listening &amp; Swap Quiz
-                <ArrowRight className="h-3.5 w-3.5 text-[#8C6B23] transition group-hover:translate-x-0.5 dark:text-[#D8BE82]" />
-              </div>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                Train your ear on tricky word pairs and swap Filipino-English
-                habits with instant combo streaks using bundled native audio.
-              </p>
+            <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+              Listening &amp; Swap Quiz
             </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Ear Trainer &amp; Native Swap games with instant combo streaks.
+            </p>
+          </button>
+
+          {/* Offline Interview Q&A */}
+          <button
+            type="button"
+            onClick={() => {
+              playTapChime();
+              onOpenOfflineInterview();
+            }}
+            className="glass-card card-tactile group flex flex-col items-start gap-2.5 rounded-2xl p-4 text-left"
+          >
+            <div className="flex w-full items-center justify-between">
+              <div className="rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <Briefcase className="h-4.5 w-4.5" />
+              </div>
+              <span className="rounded-full border border-[#DEC994]/80 bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/25 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+                +60 XP
+              </span>
+            </div>
+            <div className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+              Offline Interview Q&amp;A
+            </div>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Record and replay answers to real interview questions anytime.
+            </p>
           </button>
         </div>
       </section>
-
-      {/* 2. Native Accent Picker */}
-      <section className="space-y-3.5">
-        <SectionHeading
-          step={2}
-          title="Pick Speaker Accent"
-          icon={<Globe2 className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />}
-        />
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          {ACCENTS.map((accent) => {
-            const active = config.accentId === accent.id;
-            const isLoading = loadingAccentId === accent.id;
-            const isPlaying = previewingAccentId === accent.id;
-            return (
-              <div
-                key={accent.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onChange({ ...config, accentId: accent.id })}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onChange({ ...config, accentId: accent.id });
-                  }
-                }}
-                className={`glass-card glass-interactive flex cursor-pointer flex-col justify-between rounded-2xl p-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#C9A962] ${
-                  active ? "card-selected" : ""
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span
-                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${
-                      active
-                        ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/35"
-                        : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
-                    }`}
-                  >
-                    {accent.regionBadge}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handlePreviewAccent(accent.id);
-                    }}
-                    aria-label={
-                      isPlaying
-                        ? `Stop ${accent.shortLabel} accent preview`
-                        : `Hear ${accent.shortLabel} accent preview`
-                    }
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold transition ${
-                      isPlaying || isLoading
-                        ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
-                        : "border-[#E2DCD0] bg-[#F9F7F2] text-slate-600 hover:border-[#C29F52] hover:text-[#7A5B1A] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300 dark:hover:border-[#C9A962]/60 dark:hover:text-[#D8BE82]"
-                    }`}
-                  >
-                    {isLoading ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : isPlaying ? (
-                      <>
-                        <Square className="h-2.5 w-2.5 fill-current" />
-                        Stop
-                      </>
-                    ) : (
-                      <>
-                        <Volume2 className="h-3 w-3" />
-                        Hear
-                      </>
-                    )}
-                  </button>
-                </div>
-                <div className="mt-3">
-                  <div className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                    {accent.shortLabel}
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-400">
-                    {accent.feel}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 3. Speed & Language Helper */}
-      <section className="space-y-3.5">
-        <SectionHeading
-          step={3}
-          title="Speed & Language Helper"
-          icon={<Gauge className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />}
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="glass-card space-y-2.5 rounded-2xl p-4">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Speaking Speed
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {PACE_OPTIONS.map((pace) => {
-                const active = config.pace === pace.id;
-                return (
-                  <button
-                    key={pace.id}
-                    type="button"
-                    onClick={() => onChange({ ...config, pace: pace.id })}
-                    className={`rounded-xl border px-2 py-2.5 text-center text-xs font-bold transition ${
-                      active
-                        ? "border-[#0B162C] bg-[#0B162C] text-[#F6F3EC] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#F4F2EC]"
-                        : "border-[#E6E0D3] bg-[#F9F7F2] text-slate-700 hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300 dark:hover:bg-[#121D35]"
-                    }`}
-                  >
-                    {pace.label.split(" ")[0]}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              {PACE_OPTIONS.find((p) => p.id === config.pace)?.description}
-            </p>
-          </div>
-
-          <div className="glass-card flex flex-col justify-between gap-2.5 rounded-2xl p-4">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Language Helper
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {NATIVE_LANGUAGE_OPTIONS.map((opt) => {
-                const active = activeLanguage === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        ...config,
-                        nativeLanguage: opt.id,
-                        cebuanoCoaching: true,
-                      })
-                    }
-                    className={`rounded-xl border px-2.5 py-2 text-center text-xs font-bold transition ${
-                      active
-                        ? "border-[#C29F52] bg-[#FBF6E8] text-[#0B1324] ring-1 ring-[#C29F52]/30 dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#F4F2EC] dark:ring-[#C9A962]/30"
-                        : "border-[#E6E0D3] bg-[#F9F7F2] text-slate-700 hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300 dark:hover:bg-[#121D35]"
-                    }`}
-                  >
-                    {opt.shortLabel}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              {activeLanguageOption.description}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Topic or Interview Track */}
-      <section className="space-y-3.5">
-        <SectionHeading
-          step={4}
-          title={
-            config.mode === "interview"
-              ? "Choose Job Interview Track"
-              : "Choose a Topic"
-          }
-          right={
-            selectedScenarioTitle && (
-              <span className="rounded-full border border-[#E6E0D3] bg-white px-3 py-1 text-xs font-medium text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
-                Selected:{" "}
-                <span className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                  {selectedScenarioTitle}
-                </span>
-              </span>
-            )
-          }
-        />
-
-        {config.mode === "conversation" && (
-          <div className="space-y-3">
-            <div className="relative max-w-md">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={scenarioSearch}
-                onChange={(e) => setScenarioSearch(e.target.value)}
-                placeholder="Search topics (e.g. flight, billing, nurse, client)..."
-                className="w-full rounded-xl border border-[#E2DCD0] bg-white py-2.5 pl-10 pr-9 text-sm text-[#0B1324] placeholder-slate-400 shadow-xs outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
-              />
-              {scenarioSearch && (
-                <button
-                  type="button"
-                  onClick={() => setScenarioSearch("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
-                  aria-label="Clear scenario search"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {CONVERSATION_CATEGORIES.map((category) => {
-                const active = activeCategory === category;
-                const count =
-                  category === "All"
-                    ? CONVERSATION_SCENARIOS.length
-                    : CONVERSATION_SCENARIOS.filter(
-                        (item) => item.tag === category
-                      ).length;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    onClick={() => setActiveCategory(category)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                      active
-                        ? "border-[#0B162C] bg-[#0B162C] text-[#F6F3EC] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#F4F2EC]"
-                        : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52]/60 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/45"
-                    }`}
-                  >
-                    {category}{" "}
-                    <span
-                      className={`ml-0.5 text-[11px] ${
-                        active
-                          ? "text-[#D8BE82]"
-                          : "text-slate-400 dark:text-slate-500"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {scenarios.length === 0 ? (
-          <div className="glass-card flex flex-col items-center justify-center gap-2 rounded-2xl border-dashed px-4 py-10 text-center">
-            <p className="text-sm font-semibold text-[#0B1324] dark:text-[#F4F2EC]">
-              No scenarios match &ldquo;{scenarioSearch}&rdquo;
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setScenarioSearch("");
-                setActiveCategory("All");
-              }}
-              className="rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-1.5 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC]"
-            >
-              Clear filter
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {scenarios.map((item) => {
-              const active = config.scenarioId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onChange({ ...config, scenarioId: item.id })}
-                  className={`glass-card glass-interactive flex flex-col justify-between rounded-2xl p-4 text-left ${
-                    active ? "card-selected" : ""
-                  }`}
-                >
-                  <div>
-                    <span
-                      className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                        active
-                          ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/30"
-                          : "bg-[#F2EFE7] text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
-                      }`}
-                    >
-                      {item.tag}
-                    </span>
-                    <div className="mt-2.5 text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                      {item.title}
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                      {item.subtitle}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {canCollapseScenarios && filteredScenarios.length > 6 && (
-          <div className="flex justify-center pt-1">
-            <button
-              type="button"
-              onClick={() => setShowAllScenarios((prev) => !prev)}
-              className="rounded-xl border border-[#E2DCD0] bg-white px-5 py-2 text-xs font-semibold text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
-            >
-              {showAllScenarios
-                ? "Show fewer"
-                : `Show all ${filteredScenarios.length} topics`}
-            </button>
-          </div>
-        )}
-
-        {/* Custom Conversation Scenario */}
-        {config.mode === "conversation" && (
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => setShowCustomScenario((prev) => !prev)}
-              className="glass-card glass-interactive flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left text-xs font-bold text-[#0B1324] dark:text-[#F4F2EC]"
-            >
-              <span>Or type your own situation to practice</span>
-              {showCustomScenario ? (
-                <ChevronUp className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-              )}
-            </button>
-            {showCustomScenario && (
-              <div className="glass-card mt-2 space-y-2 rounded-2xl p-4">
-                <textarea
-                  rows={2}
-                  maxLength={300}
-                  value={config.customScenario ?? ""}
-                  onChange={(e) =>
-                    onChange({ ...config, customScenario: e.target.value })
-                  }
-                  placeholder="Example: Pitching my freelance design work to an Australian small business owner, or asking my landlord for extra time on rent..."
-                  className="w-full resize-none rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
-                />
-                {config.customScenario?.trim() && (
-                  <div className="flex items-center justify-between text-[11px] text-[#8C6B23] dark:text-[#D8BE82]">
-                    <span>
-                      Using your custom topic instead of the cards above.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onChange({ ...config, customScenario: "" })}
-                      className="font-bold underline"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Interview Extra Controls */}
-      {config.mode === "interview" && (
-        <section className="glass-card space-y-4 rounded-2xl p-4 sm:p-5">
-          <div className="space-y-2.5">
-            <label className="block text-xs font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
-              Interviewer Style
-            </label>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {INTERVIEWER_STYLES.map((style) => {
-                const active =
-                  (config.interviewerStyle ?? "professional") === style.id;
-                return (
-                  <button
-                    key={style.id}
-                    type="button"
-                    onClick={() =>
-                      onChange({ ...config, interviewerStyle: style.id })
-                    }
-                    className={`rounded-xl border p-3 text-left transition ${
-                      active
-                        ? "border-[#C29F52] bg-white ring-1 ring-[#C29F52]/30 dark:border-[#C9A962] dark:bg-[#101B33] dark:ring-[#C9A962]/30"
-                        : "border-[#E6E0D3] bg-[#F9F7F2] hover:border-[#C29F52]/50 dark:border-[#1A2640] dark:bg-[#080F1E] dark:hover:border-[#C9A962]/40"
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                      {style.label}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-                      {style.description}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowJobDetails((prev) => !prev)}
-              className="flex w-full items-center justify-between rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] px-3.5 py-2.5 text-xs font-semibold text-[#0B1324] transition hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:hover:bg-[#121D35]"
-            >
-              <span>Optional: Tailor to a real Job Description</span>
-              {showJobDetails ? (
-                <ChevronUp className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-              )}
-            </button>
-
-            {showJobDetails && (
-              <div className="mt-3 space-y-3">
-                <input
-                  type="text"
-                  value={config.targetRole ?? ""}
-                  onChange={(e) =>
-                    onChange({ ...config, targetRole: e.target.value })
-                  }
-                  placeholder="Target role (e.g., Customer Support, Virtual Assistant)"
-                  className="w-full rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
-                />
-                <textarea
-                  rows={3}
-                  maxLength={1200}
-                  value={config.candidateBackground ?? ""}
-                  onChange={(e) =>
-                    onChange({ ...config, candidateBackground: e.target.value })
-                  }
-                  placeholder="About you (optional): briefly mention your past work, years of experience, or skills so the interviewer asks questions tailored to you..."
-                  className="w-full resize-none rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
-                />
-                <textarea
-                  rows={4}
-                  value={config.jobDescription ?? ""}
-                  onChange={(e) =>
-                    onChange({ ...config, jobDescription: e.target.value })
-                  }
-                  placeholder="Paste key responsibilities from the job post so the AI asks matching questions..."
-                  className="w-full resize-none rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-2.5 text-sm text-[#0B1324] placeholder-slate-400 outline-none transition focus:border-[#C29F52] focus:ring-2 focus:ring-[#C29F52]/20 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC] dark:placeholder-slate-500 dark:focus:border-[#C9A962] dark:focus:ring-[#C9A962]/15"
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D3] pt-3 dark:border-[#1A2640]">
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              No internet or just warming up?
-            </p>
-            <button
-              type="button"
-              onClick={onOpenOfflineInterview}
-              className="rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] px-3.5 py-1.5 text-xs font-bold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#121D35] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
-            >
-              Practice Offline (Record &amp; Replay)
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* Sticky Frosted Glass Action Bar */}
-      <div className="glass-bar safe-pb sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-[#E2DCD0] p-3.5 dark:border-[#1E2B45] sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <Headphones className="h-3.5 w-3.5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
-            <span className="truncate">
-              {selectedAccentLabel} ·{" "}
-              <span className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
-                {selectedScenarioTitle}
-              </span>
-            </span>
-          </div>
-          {isOnline && (
-            <p className="pl-5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {dailyLimitReached ? (
-                <>
-                  {resetInfo
-                    ? `Free AI calls refresh at ${resetInfo.localTime} (${resetInfo.countdown})`
-                    : "Today's free AI calls used up — refreshes tomorrow"}{" "}
-                  ·{" "}
-                  <button
-                    type="button"
-                    onClick={onOpenSupport}
-                    className="font-bold text-[#8C6B23] underline dark:text-[#D8BE82]"
-                  >
-                    support the creator
-                  </button>
-                </>
-              ) : (
-                <>
-                  Est. 3–5 min per call (10 min max)
-                  {liveCallsRemaining !== null && (
-                    <>
-                      {" "}
-                      · {liveCallsRemaining} of {liveCallsLimit} free AI calls
-                      left today
-                    </>
-                  )}
-                </>
-              )}
-            </p>
-          )}
-        </div>
-
-        <button
-          type="button"
-          disabled={dailyLimitReached}
-          onClick={
-            isOnline
-              ? onStartCall
-              : config.mode === "interview"
-                ? onOpenOfflineInterview
-                : onOpenTeleprompter
-          }
-          className="btn-3d-navy inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl px-7 py-3 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
-        >
-          {dailyLimitReached ? (
-            <Clock className="h-4 w-4" />
-          ) : isOnline ? (
-            <Mic className="h-4 w-4" />
-          ) : (
-            <WifiOff className="h-4 w-4" />
-          )}
-          {!isOnline
-            ? config.mode === "interview"
-              ? "Practice Offline"
-              : "Open Teleprompter"
-            : dailyLimitReached
-              ? resetInfo
-                ? `Back at ${resetInfo.shortTime}`
-                : "Limit Reached"
-              : config.mode === "interview"
-                ? "Start Interview"
-                : "Start Speaking"}
-        </button>
-      </div>
 
       {/* User Feedback Section (at the very bottom, above the footer) */}
       <div className="pt-2">

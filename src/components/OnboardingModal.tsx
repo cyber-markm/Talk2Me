@@ -34,22 +34,22 @@ const GOALS: Array<{
   icon: typeof Briefcase;
 }> = [
   {
-    id: "interview",
-    title: "Job Interviews",
-    desc: "Practice recruiter Q&A and international remote roles",
-    icon: Briefcase,
+    id: "everyday",
+    title: "Everyday Fluency",
+    desc: "Speak naturally in daily chats, travel, and social life",
+    icon: MessageCircle,
   },
   {
     id: "work",
-    title: "Work & BPO Calls",
-    desc: "Sound calm, clear, and natural with global clients",
+    title: "Work & Career",
+    desc: "Sound clear and confident in meetings, presentations, and client calls",
     icon: Headphones,
   },
   {
-    id: "everyday",
-    title: "Everyday Fluency",
-    desc: "Speak confidently in daily chats without freezing",
-    icon: MessageCircle,
+    id: "interview",
+    title: "Job Interviews",
+    desc: "Practice real interview questions for any career",
+    icon: Briefcase,
   },
 ];
 
@@ -60,7 +60,7 @@ export function OnboardingModal({
   onSkip,
 }: OnboardingModalProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [goal, setGoal] = useState<UserPreferences["goal"]>("work");
+  const [goal, setGoal] = useState<UserPreferences["goal"]>("everyday");
   const [nativeLanguage, setNativeLanguage] =
     useState<NativeLanguageId>(initialLanguage);
   const [accentId, setAccentId] = useState<AccentId>(initialAccentId);

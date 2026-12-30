@@ -551,6 +551,23 @@ export function saveUserPreferences(prefs: UserPreferences): void {
   }
 }
 
+export function patchUserPreferences(
+  partial: Partial<UserPreferences>
+): UserPreferences {
+  const current = loadUserPreferences() ?? {
+    goal: "everyday" as const,
+    nativeLanguage: "bisaya" as const,
+    accentId: "us" as const,
+  };
+  const next: UserPreferences = {
+    goal: partial.goal ?? current.goal,
+    nativeLanguage: partial.nativeLanguage ?? current.nativeLanguage,
+    accentId: partial.accentId ?? current.accentId,
+  };
+  saveUserPreferences(next);
+  return next;
+}
+
 const SESSIONS_KEY = "talk2me_sessions_v1";
 
 export function exportUserBackup(): string {

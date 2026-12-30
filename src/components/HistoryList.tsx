@@ -9,6 +9,7 @@ import {
   Clock,
   Download,
   Flame,
+  Globe2,
   Loader2,
   Mic,
   Share2,
@@ -26,9 +27,10 @@ import {
 } from "@/lib/local-progress";
 import { getScenarioByConfig } from "@/lib/scenarios";
 import { shareOrDownloadProgressCard } from "@/lib/share-card";
-import type { SavedSession, StreakData, XpData } from "@/lib/types";
+import type { AccentId, SavedSession, StreakData, XpData } from "@/lib/types";
 
 interface HistoryListProps {
+  accentId: AccentId;
   sessions: SavedSession[];
   streak: StreakData;
   xpData: XpData;
@@ -58,6 +60,7 @@ function localDayKey(date: Date): string {
 }
 
 export function HistoryList({
+  accentId,
   sessions,
   streak,
   xpData,
@@ -69,6 +72,7 @@ export function HistoryList({
   onClearAll,
   onClose,
 }: HistoryListProps) {
+  const activeAccent = getAccentById(accentId);
   const levelInfo = computeLevelInfo(xpData.totalXp);
   const [tab, setTab] = useState<"progress" | "sessions">("progress");
   const [backupStatus, setBackupStatus] = useState<{
@@ -210,6 +214,7 @@ export function HistoryList({
         phrasebookCount,
         last7Active: last7Days.map((d) => d.active),
         unlockedBadges: badges.filter((b) => b.unlocked).map((b) => b.label),
+        accentLabel: activeAccent.label,
       });
       setShareStatus(
         outcome === "shared"
@@ -356,10 +361,14 @@ export function HistoryList({
                     style={{ width: `${levelInfo.progressPct}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-bold">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-bold">
                   <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300">
                     <CalendarDays className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
                     30-Day Program: {completedProgramDays.length} / 30 days
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2 py-0.5 text-[10px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+                    <Globe2 className="h-3 w-3" />
+                    {activeAccent.shortLabel}
                   </span>
                 </div>
                 <button

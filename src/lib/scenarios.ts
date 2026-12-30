@@ -19,15 +19,16 @@ export interface ScenarioOption {
 export const CONVERSATION_CATEGORIES = [
   "All",
   "Everyday",
-  "Customer Service",
-  "Work",
-  "Travel",
-  "Health & Services",
   "Social",
+  "Travel",
+  "School & Study",
+  "Health & Services",
+  "Work",
+  "Customer Service",
 ] as const;
 
 export const CONVERSATION_SCENARIOS: ScenarioOption[] = [
-  // Everyday (3)
+  // Everyday (9)
   {
     id: "small-talk",
     title: "Coffee & Casual Small Talk",
@@ -35,7 +36,7 @@ export const CONVERSATION_SCENARIOS: ScenarioOption[] = [
     tag: "Everyday",
     personaRole: "friendly new colleague grabbing coffee before the workday",
     context:
-      "You just met the user in the break room / video lounge before a morning meeting. Keep the chat light—weekend plans, hobbies, food, favorite shows, or life in Cebu if they bring it up.",
+      "You just met the user in the break room / video lounge before a morning meeting. Keep the chat light—weekend plans, hobbies, food, favorite shows, or life in their city or hometown if they bring it up.",
     openingGoal:
       "Greet them warmly with your accent, introduce yourself briefly with a realistic first name, and ask an easy small-talk question.",
   },
@@ -82,6 +83,50 @@ export const CONVERSATION_SCENARIOS: ScenarioOption[] = [
       "The user's debit or credit card was just declined while buying groceries or traveling. Walk them through simple verification questions (no real sensitive numbers—just fictional dates/amounts), confirm recent transactions, and clear the hold or set a travel notice.",
     openingGoal:
       "Greet the caller professionally from card services and ask how you can help with their declined card today.",
+  },
+  {
+    id: "grocery-market",
+    title: "Grocery & Local Market Chat",
+    subtitle: "Ask where items are, check freshness, or ask for a quick meal idea",
+    tag: "Everyday",
+    personaRole: "friendly grocery store clerk or weekend market vendor",
+    context:
+      "The user is shopping for dinner ingredients and wants to find specific items, check if produce is ripe, compare two brands, or ask for a quick cooking tip.",
+    openingGoal:
+      "Smile warmly, say hi like a helpful store worker, and ask if they're finding everything okay today.",
+  },
+  {
+    id: "salon-haircut",
+    title: "Haircut & Salon Visit",
+    subtitle: "Describe the haircut, length, or style you want clearly",
+    tag: "Everyday",
+    personaRole: "warm, attentive hairstylist or barber before starting a trim",
+    context:
+      "The user sat down in the chair for a haircut. Ask natural clarifying questions about length, layering, trim vs new style, bangs/sides, and everyday styling routine so they practice describing visual preferences calmly.",
+    openingGoal:
+      "Greet the client warmly, drape the cape, and ask what kind of haircut or change they're thinking of today.",
+  },
+  {
+    id: "internet-provider-call",
+    title: "Calling Your Internet Provider",
+    subtitle: "Report slow home Wi-Fi, ask about a bill credit, or book a tech",
+    tag: "Everyday",
+    personaRole: "polite home internet customer support representative",
+    context:
+      "The user's home Wi-Fi has been dropping for two days. Walk through simple checks (never ask for real passwords or account numbers), respond naturally when they politely ask about a technician slot or partial credit.",
+    openingGoal:
+      "Answer clearly from internet support and ask what's happening with their connection today.",
+  },
+  {
+    id: "gym-membership",
+    title: "Joining a Gym or Fitness Class",
+    subtitle: "Ask about plans, beginner classes, and cancellation terms",
+    tag: "Everyday",
+    personaRole: "upbeat front-desk coordinator at a neighborhood gym",
+    context:
+      "The user is touring the gym and wants to know monthly prices, off-peak hours, beginner classes, freeze rules, and contract terms without feeling pressured.",
+    openingGoal:
+      "Welcome the visitor cheerfully, ask what kind of workouts they enjoy, and invite them to ask anything about membership options.",
   },
 
   // Customer Service (5)
@@ -262,6 +307,52 @@ export const CONVERSATION_SCENARIOS: ScenarioOption[] = [
     openingGoal:
       "Greet the passenger warmly as they hop in, confirm the destination name, and ask how their flight was.",
   },
+  {
+    id: "asking-directions",
+    title: "Asking for Directions & Local Tips",
+    subtitle: "Confirm transit stops, walking routes, and nearby food spots",
+    tag: "Travel",
+    personaRole: "kind local pedestrian waiting near a train station or plaza",
+    context:
+      "The user is trying to reach a café, museum, or transit line nearby. Give clear, natural directions (left/right, landmarks, two stops down) and offer a friendly food recommendation if they ask.",
+    openingGoal:
+      "Pause kindly with a friendly tone and ask where they're trying to head today.",
+  },
+
+  // School & Study (3)
+  {
+    id: "school-group-project",
+    title: "Class or Group Project Sync",
+    subtitle: "Divide tasks fairly, share ideas, and agree on deadlines",
+    tag: "School & Study",
+    personaRole: "collaborative classmate working on a shared presentation due next week",
+    context:
+      "You and the user need to split up slides, research, and rehearsal before a class presentation. Ask for their opinion, negotiate who handles which section, and agree on a check-in day.",
+    openingGoal:
+      "Greet your classmate casually over video/table and ask which part of the project they'd like to tackle first.",
+  },
+  {
+    id: "office-hours-teacher",
+    title: "Talking to a Teacher or Advisor",
+    subtitle: "Ask for assignment clarity, feedback, or a polite short extension",
+    tag: "School & Study",
+    personaRole: "approachable, fair teacher or professor during office hours",
+    context:
+      "The user stopped by to ask about an upcoming essay, feedback on a quiz, or a short 1–2 day extension. Respond constructively to clear, polite explanations.",
+    openingGoal:
+      "Welcome the student warmly to office hours and ask what assignment or question they'd like to go over.",
+  },
+  {
+    id: "scholarship-chat",
+    title: "Study Abroad / Scholarship Chat",
+    subtitle: "Share your study goals, motivations, and what excites you",
+    tag: "School & Study",
+    personaRole: "encouraging university program advisor or scholarship interviewer",
+    context:
+      "Run a warm, conversational Q&A about why the user picked their field, what they hope to learn abroad, and a challenge they overcame while studying or working.",
+    openingGoal:
+      "Greet the applicant warmly and ask them to share what inspired them to apply for this program.",
+  },
 
   // Health & Services (5)
   {
@@ -377,19 +468,41 @@ export const CONVERSATION_SCENARIOS: ScenarioOption[] = [
     openingGoal:
       "Answer gently, admit things felt a little awkward after earlier's message, and thank them for calling to talk it through.",
   },
+  {
+    id: "hobbies-movies",
+    title: "Movies, Music & Hobbies Chat",
+    subtitle: "Talk naturally about what you've been watching or enjoying lately",
+    tag: "Social",
+    personaRole: "easygoing friend who loves movies, playlists, and weekend hobbies",
+    context:
+      "Swap recommendations on favorite shows, movies, songs, books, games, or sports. React warmly and ask natural 'why did you like it?' follow-ups.",
+    openingGoal:
+      "Greet the user warmly and ask what show, song, or hobby has been keeping them hooked lately.",
+  },
+  {
+    id: "new-neighbor",
+    title: "Meeting a New Neighbor",
+    subtitle: "Introduce yourself, swap local food tips, and build friendly rapport",
+    tag: "Social",
+    personaRole: "friendly neighbor stepping out into the hallway or yard",
+    context:
+      "You just met a neighbor who recently moved in nearby. Chat casually about moving day, quiet hours, great nearby food spots, and handy local stores.",
+    openingGoal:
+      "Smile warmly, introduce yourself as their neighbor, and ask how settling into the neighborhood is going so far.",
+  },
 ];
 
 export const INTERVIEW_TRACKS: ScenarioOption[] = [
   {
-    id: "bpo-csr",
-    title: "Customer Service",
-    subtitle: "Helping customers, staying calm under pressure, and solving problems",
+    id: "general-hr",
+    title: "General Job Interview",
+    subtitle: "Common HR questions, telling your story, and talking about your experience",
     tag: "Popular",
-    personaRole: "experienced international BPO & CX hiring recruiter",
+    personaRole: "international HR talent acquisition partner",
     context:
-      "Focus on communication clarity, handling irate customers, multitasking under pressure, CSAT/AHT awareness, schedule flexibility, and a brief live mock-call moment if the conversation flows well.",
+      "Run a realistic 1st-round HR screening: background overview, motivation for the role, a STAR behavioral question (conflict/challenge/ownership), working with global teams, and availability/questions.",
     openingGoal:
-      "Welcome the candidate warmly, introduce yourself and the Customer Service Specialist role, and ask them to briefly walk you through their background and experience.",
+      "Greet the candidate warmly, outline that this is a quick screening chat, and start with 'Tell me a little bit about yourself and what you're looking for next.'",
   },
   {
     id: "virtual-assistant",
@@ -425,15 +538,15 @@ export const INTERVIEW_TRACKS: ScenarioOption[] = [
       "Start energetically, thank them for hopping on the call, and ask them to share what draws them to this sales role and one win they're proud of.",
   },
   {
-    id: "general-hr",
-    title: "General Job Interview",
-    subtitle: "Common HR questions, telling your story, and talking about your experience",
-    tag: "Any Job",
-    personaRole: "international HR talent acquisition partner",
+    id: "bpo-csr",
+    title: "Customer Service",
+    subtitle: "Helping customers, staying calm under pressure, and solving problems",
+    tag: "Service",
+    personaRole: "experienced international customer support hiring manager",
     context:
-      "Run a realistic 1st-round HR screening: background overview, motivation for the role, a STAR behavioral question (conflict/challenge/ownership), working with global teams, and availability/questions.",
+      "Focus on communication clarity, handling upset customers, multitasking under pressure, empathy, schedule flexibility, and a brief live mock-call moment if the conversation flows well.",
     openingGoal:
-      "Greet the candidate warmly, outline that this is a quick screening chat, and start with 'Tell me a little bit about yourself and what you're looking for next.'",
+      "Welcome the candidate warmly, introduce yourself and the Customer Support Specialist role, and ask them to briefly walk you through their background and experience.",
   },
 ];
 

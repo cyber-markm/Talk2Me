@@ -1,13 +1,13 @@
 export type PhraseUpgradeCategory =
   | "All"
-  | "Work & BPO"
+  | "Work & Calls"
   | "Meetings"
   | "Everyday"
   | "Interviews";
 
 export const PHRASE_UPGRADE_CATEGORIES: PhraseUpgradeCategory[] = [
   "All",
-  "Work & BPO",
+  "Work & Calls",
   "Meetings",
   "Everyday",
   "Interviews",
@@ -27,7 +27,7 @@ export interface PhraseUpgradeCard {
 export const PHRASE_UPGRADES: PhraseUpgradeCard[] = [
   {
     id: "revert-back",
-    category: "Work & BPO",
+    category: "Work & Calls",
     insteadOf: "I will revert back to you.",
     sayThis: "I'll follow up with you as soon as I have an update.",
     why: "'Revert' already means go back, so global teams prefer 'follow up' or 'get back to you'.",
@@ -40,12 +40,12 @@ export const PHRASE_UPGRADES: PhraseUpgradeCard[] = [
   },
   {
     id: "for-a-while",
-    category: "Work & BPO",
+    category: "Work & Calls",
     insteadOf: "For a while, please.",
     sayThis: "Just a moment, please — I'll check that for you.",
     why: "'For a while' sounds like a long wait to US/UK callers; 'just a moment' sounds quick and polite.",
     bisayaTip:
-      "Sa call center, naanad ta sa 'for a while' pero para sa Amerikano murag dugay na kaayo na. Gamita ang 'just a moment' o 'give me a second'.",
+      "Naanad ta sa 'for a while' pero para sa native speakers murag dugay na kaayo na. Gamita ang 'just a moment' o 'give me a second'.",
     tagalogTip:
       "Para sa native speakers, parang matagal ang 'for a while'. Mas magaan at mabilis pakinggan ang 'just a moment' o 'one second, please'.",
     exampleInContext:
@@ -53,7 +53,7 @@ export const PHRASE_UPGRADES: PhraseUpgradeCard[] = [
   },
   {
     id: "fill-up-form",
-    category: "Work & BPO",
+    category: "Work & Calls",
     insteadOf: "Kindly fill up the form.",
     sayThis: "Please fill out the form when you get a chance.",
     why: "You fill *up* a glass with water, and you fill *out* a form or application.",
@@ -66,7 +66,7 @@ export const PHRASE_UPGRADES: PhraseUpgradeCard[] = [
   },
   {
     id: "same-concern",
-    category: "Work & BPO",
+    category: "Work & Calls",
     insteadOf: "I understand your concern already.",
     sayThis: "I completely understand where you're coming from.",
     why: "Dropping 'already' removes the slightly impatient tone and builds instant empathy.",
@@ -79,7 +79,7 @@ export const PHRASE_UPGRADES: PhraseUpgradeCard[] = [
   },
   {
     id: "repeat-again",
-    category: "Work & BPO",
+    category: "Work & Calls",
     insteadOf: "Can you repeat again?",
     sayThis: "Could you say that one more time, please?",
     why: "'Repeat' already means say again, so pairing it with 'again' sounds redundant.",

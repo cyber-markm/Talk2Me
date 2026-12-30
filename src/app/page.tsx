@@ -48,6 +48,7 @@ import {
   loadUserPreferences,
   loadXpData,
   markOnboardingDone,
+  patchUserPreferences,
   recordPracticeToday,
   savePhrasebook,
   saveSfxEnabled,
@@ -70,6 +71,7 @@ import { CONVERSATION_SCENARIOS, INTERVIEW_TRACKS, getScenarioByConfig } from "@
 import { SUPPORT_CONFIG } from "@/lib/support";
 import type { ProgramTaskTarget } from "@/lib/thirty-day-plan";
 import type {
+  AccentId,
   AppView,
   DailyQuestId,
   DailyQuestProgress,
@@ -115,6 +117,9 @@ export default function HomePage() {
     []
   );
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [setupMode, setSetupMode] = useState<null | "conversation" | "interview">(
+    null
+  );
   const [returnView, setReturnView] = useState<AppView | null>(null);
   const [confettiKey, setConfettiKey] = useState(0);
   const [xpToast, setXpToast] = useState<{
@@ -468,6 +473,21 @@ export default function HomePage() {
     [showXpBanner]
   );
 
+  const handleSelectAccent = useCallback((accentId: AccentId) => {
+    live.resetError();
+    setConfig((prev) => ({ ...prev, accentId }));
+    patchUserPreferences({ accentId });
+  }, [live]);
+
+  const handleSelectNativeLanguage = useCallback((lang: NativeLanguageId) => {
+    setConfig((prev) => ({
+      ...prev,
+      nativeLanguage: lang,
+      cebuanoCoaching: true,
+    }));
+    patchUserPreferences({ nativeLanguage: lang });
+  }, []);
+
   const handleBackFromSubView = useCallback(() => {
     if (returnView) {
       const target = returnView;
@@ -763,6 +783,8 @@ export default function HomePage() {
             onClick={() => {
               if (view !== "call") {
                 live.resetError();
+                setSetupMode(null);
+                setReturnView(null);
                 setView("setup");
               }
             }}
@@ -847,6 +869,10 @@ export default function HomePage() {
         {view === "setup" && (
           <SetupPanel
             config={config}
+            setupMode={setupMode}
+            onChangeSetupMode={setSetupMode}
+            onSelectAccent={handleSelectAccent}
+            onSelectNativeLanguage={handleSelectNativeLanguage}
             streak={streak}
             xpData={xpData}
             dailyQuests={dailyQuests}
@@ -894,15 +920,10 @@ export default function HomePage() {
 
         {view === "thirty-day" && (
           <ThirtyDayStage
+            accentId={config.accentId}
             completedDays={completedProgramDays}
             nativeLanguage={resolveNativeLanguage(config)}
-            onChangeNativeLanguage={(lang: NativeLanguageId) =>
-              setConfig((prev) => ({
-                ...prev,
-                nativeLanguage: lang,
-                cebuanoCoaching: true,
-              }))
-            }
+            onChangeNativeLanguage={handleSelectNativeLanguage}
             onToggleDayComplete={handleToggleProgramDayComplete}
             onLaunchTask={handleLaunchProgramTask}
             onBack={() => {
@@ -914,15 +935,10 @@ export default function HomePage() {
 
         {view === "quiz" && (
           <QuizGameStage
+            accentId={config.accentId}
             nativeLanguage={resolveNativeLanguage(config)}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={(lang: NativeLanguageId) =>
-              setConfig((prev) => ({
-                ...prev,
-                nativeLanguage: lang,
-                cebuanoCoaching: true,
-              }))
-            }
+            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onFinishRound={(score, total, modeLabel) =>
               rewardPractice(
@@ -939,15 +955,10 @@ export default function HomePage() {
 
         {view === "phrase-upgrades" && (
           <PhraseUpgradesStage
+            accentId={config.accentId}
             nativeLanguage={resolveNativeLanguage(config)}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={(lang: NativeLanguageId) =>
-              setConfig((prev) => ({
-                ...prev,
-                nativeLanguage: lang,
-                cebuanoCoaching: true,
-              }))
-            }
+            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Native Upgrades Practiced!")
@@ -960,7 +971,7 @@ export default function HomePage() {
         {view === "offline-interview" && (
           <OfflineInterviewStage
             initialTrackId={
-              config.mode === "interview" ? config.scenarioId : "bpo-csr"
+              config.mode === "interview" ? config.scenarioId : "general-hr"
             }
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
@@ -971,15 +982,10 @@ export default function HomePage() {
 
         {view === "shadowing" && (
           <ShadowingStage
+            accentId={config.accentId}
             nativeLanguage={resolveNativeLanguage(config)}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={(lang: NativeLanguageId) =>
-              setConfig((prev) => ({
-                ...prev,
-                nativeLanguage: lang,
-                cebuanoCoaching: true,
-              }))
-            }
+            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Dialogue Practiced!")
@@ -996,13 +1002,7 @@ export default function HomePage() {
             apiConfigured={apiConfigured}
             isOnline={isOnline}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={(lang: NativeLanguageId) =>
-              setConfig((prev) => ({
-                ...prev,
-                nativeLanguage: lang,
-                cebuanoCoaching: true,
-              }))
-            }
+            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Sound Drill Complete!")
@@ -1015,13 +1015,7 @@ export default function HomePage() {
         {view === "teleprompter" && (
           <TeleprompterStage
             nativeLanguage={resolveNativeLanguage(config)}
-            onChangeNativeLanguage={(lang: NativeLanguageId) =>
-              setConfig((prev) => ({
-                ...prev,
-                nativeLanguage: lang,
-                cebuanoCoaching: true,
-              }))
-            }
+            onChangeNativeLanguage={handleSelectNativeLanguage}
             apiConfigured={apiConfigured}
             isOnline={isOnline}
             streakDays={streak.currentStreak}
@@ -1229,6 +1223,7 @@ export default function HomePage() {
       {/* Saved History & Progress Drawer */}
       {showHistory && (
         <HistoryList
+          accentId={config.accentId}
           sessions={sessions}
           streak={streak}
           xpData={xpData}

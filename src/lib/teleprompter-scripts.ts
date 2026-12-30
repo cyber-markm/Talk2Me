@@ -101,7 +101,7 @@ export const TELEPROMPTER_SCRIPTS: TeleprompterScript[] = [
     id: "bpo-deescalation",
     title: "Calm Customer Service De-Escalation",
     roleLabel: "Support Lead",
-    tag: "Work & BPO",
+    tag: "Work & Calls",
     description: "Handle an upset international caller warmly and clearly.",
     defaultWpm: 138,
     deliveryCue:

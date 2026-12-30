@@ -257,8 +257,8 @@ export function PhrasebookDrawer({
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {usingNaturalVoice
-                ? `Saved on your device · Natural ${accent.shortLabel} voice`
-                : "Saved on your device — works 100% offline"}
+                ? `Active accent: ${accent.shortLabel} · Saved on your device`
+                : `Active accent: ${accent.shortLabel} · Works 100% offline`}
             </p>
           </div>
           <button

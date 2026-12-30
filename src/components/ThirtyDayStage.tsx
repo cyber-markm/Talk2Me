@@ -8,9 +8,11 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Globe2,
   Play,
   Trophy,
 } from "lucide-react";
+import { getAccentById } from "@/lib/accents";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
 import { playTapChime } from "@/lib/sound-fx";
 import {
@@ -19,9 +21,10 @@ import {
   getNextProgramDay,
   type ProgramTaskTarget,
 } from "@/lib/thirty-day-plan";
-import type { NativeLanguageId } from "@/lib/types";
+import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 interface ThirtyDayStageProps {
+  accentId: AccentId;
   completedDays: number[];
   nativeLanguage: NativeLanguageId;
   onChangeNativeLanguage: (lang: NativeLanguageId) => void;
@@ -38,6 +41,7 @@ const MILESTONE_DAYS = [
 ];
 
 export function ThirtyDayStage({
+  accentId,
   completedDays,
   nativeLanguage,
   onChangeNativeLanguage,
@@ -45,6 +49,7 @@ export function ThirtyDayStage({
   onLaunchTask,
   onBack,
 }: ThirtyDayStageProps) {
+  const accent = getAccentById(accentId);
   const initialDay = getNextProgramDay(completedDays);
   const [selectedDayNum, setSelectedDayNum] = useState<number>(initialDay);
 
@@ -95,6 +100,10 @@ export function ThirtyDayStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+            <Globe2 className="h-3 w-3" />
+            {accent.regionBadge} · {accent.shortLabel}
+          </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
             100% Offline · 30-Day Program
           </span>

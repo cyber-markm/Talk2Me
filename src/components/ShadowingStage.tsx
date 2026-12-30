@@ -7,22 +7,25 @@ import {
   BookmarkCheck,
   Check,
   CheckCircle2,
+  Globe2,
   Mic,
   Play,
   Square,
   Volume2,
   WifiOff,
 } from "lucide-react";
+import { getAccentById } from "@/lib/accents";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { SHADOWING_DIALOGUES } from "@/lib/shadowing";
-import type { NativeLanguageId } from "@/lib/types";
+import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 const OFFLINE_SHADOWING: Record<string, Record<string, string>> =
   (offlineAudioManifest as { shadowing?: Record<string, Record<string, string>> })
     .shadowing ?? {};
 
 interface ShadowingStageProps {
+  accentId: AccentId;
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
   onChangeNativeLanguage: (lang: NativeLanguageId) => void;
@@ -39,6 +42,7 @@ interface ShadowingStageProps {
 }
 
 export function ShadowingStage({
+  accentId,
   nativeLanguage,
   savedPhrases,
   onChangeNativeLanguage,
@@ -47,6 +51,7 @@ export function ShadowingStage({
   onTogglePhrasebookItem,
   onOpenPhrasebook,
 }: ShadowingStageProps) {
+  const accent = getAccentById(accentId);
   const [dialogueIndex, setDialogueIndex] = useState(0);
   const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
   const [playingKey, setPlayingKey] = useState<string | null>(null);
@@ -182,12 +187,12 @@ export function ShadowingStage({
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(line.text);
-        u.lang = activeDialogue.accentLang;
+        u.lang = accent.languageCode;
         u.rate = speechSpeed === "slow" ? 0.78 : 0.94;
         const voices = window.speechSynthesis.getVoices();
         const match =
           voices.find(
-            (v) => v.lang.toLowerCase() === activeDialogue.accentLang.toLowerCase()
+            (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
           ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
         if (match) u.voice = match;
         u.onend = () => {
@@ -401,6 +406,10 @@ export function ShadowingStage({
             })}
           </div>
 
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+            <Globe2 className="h-3 w-3" />
+            {accent.regionBadge} · {accent.shortLabel}
+          </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
             {hasOfflineDialogue ? (
               <>

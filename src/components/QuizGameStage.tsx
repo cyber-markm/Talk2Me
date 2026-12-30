@@ -9,18 +9,20 @@ import {
   CheckCircle2,
   Ear,
   Flame,
+  Globe2,
   MessageSquareQuote,
   RotateCcw,
   Trophy,
   Volume2,
   XCircle,
 } from "lucide-react";
+import { getAccentById } from "@/lib/accents";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { PHRASE_UPGRADES, type PhraseUpgradeCard } from "@/lib/phrase-upgrades";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
 import { playSuccessChime, playTapChime } from "@/lib/sound-fx";
-import type { NativeLanguageId, PhrasebookItem } from "@/lib/types";
+import type { AccentId, NativeLanguageId, PhrasebookItem } from "@/lib/types";
 
 type QuizMode = "ear" | "swap";
 
@@ -42,6 +44,7 @@ interface SwapQuestion {
 }
 
 interface QuizGameStageProps {
+  accentId: AccentId;
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
   onChangeNativeLanguage: (lang: NativeLanguageId) => void;
@@ -126,6 +129,7 @@ function getComboLabel(combo: number): string | null {
 }
 
 export function QuizGameStage({
+  accentId,
   nativeLanguage,
   savedPhrases,
   onChangeNativeLanguage,
@@ -134,6 +138,7 @@ export function QuizGameStage({
   onTogglePhrasebookItem,
   onOpenPhrasebook,
 }: QuizGameStageProps) {
+  const accent = getAccentById(accentId);
   const [mode, setMode] = useState<QuizMode>("ear");
   const [earQuestions, setEarQuestions] = useState<EarQuestion[]>(() =>
     buildEarQuestions()
@@ -226,7 +231,7 @@ export function QuizGameStage({
         try {
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(fallbackText);
-          u.lang = "en-US";
+          u.lang = accent.languageCode;
           u.rate = rate;
           u.onend = () => {
             if (seq === seqRef.current) setPlayingKey(null);
@@ -390,6 +395,10 @@ export function QuizGameStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+            <Globe2 className="h-3 w-3" />
+            {accent.regionBadge} · {accent.shortLabel}
+          </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
             100% Offline · +40 XP
           </span>
