@@ -686,8 +686,7 @@ export default function HomePage() {
             </button>
             <a
               href={SUPPORT_CONFIG.androidApkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              download="Talk2Me.apk"
               className="inline-flex items-center gap-1 hover:text-[#8C6B23] hover:underline dark:hover:text-[#D8BE82]"
             >
               <Smartphone className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
@@ -822,7 +821,8 @@ export default function HomePage() {
                 </p>
                 <p className="mt-1 text-slate-600 dark:text-slate-400">
                   We keep the conversation flowing naturally and share helpful
-                  feedback once you finish.
+                  feedback once you finish. Best session length is 3–5 minutes
+                  (up to 10 minutes max per live call).
                 </p>
               </div>
               <div className="rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-3.5 dark:border-[#1A2640] dark:bg-[#080F1E]">

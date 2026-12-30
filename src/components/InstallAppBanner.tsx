@@ -144,8 +144,7 @@ export function InstallAppBanner() {
         {isAndroid && (
           <a
             href={SUPPORT_CONFIG.androidApkUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            download="Talk2Me.apk"
             className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold shadow-xs transition ${
               deferredPrompt
                 ? "border border-[#DEC994] bg-[#FBF6E8] text-[#7A5B1A] hover:bg-[#F5EBD0] dark:border-[#C9A962]/40 dark:bg-[#101B33] dark:text-[#E2CB92] dark:hover:bg-[#162544]"
@@ -153,7 +152,7 @@ export function InstallAppBanner() {
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
-            Download APK
+            Download APK (3.8 MB)
           </a>
         )}
         <button

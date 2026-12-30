@@ -32,6 +32,9 @@ interface CallStageProps {
   onEndCall: () => void;
 }
 
+const MAX_CALL_SECONDS = 600; // 10 min max per live call
+const WRAP_UP_NOTICE_SECONDS = 480; // gentle 2-min notice at 8:00
+
 function formatDuration(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
@@ -53,6 +56,7 @@ export function CallStage({
 }: CallStageProps) {
   const [showCaptions, setShowCaptions] = useState(true);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const autoEndedRef = useRef(false);
 
   const accent = getAccentById(config.accentId);
   const scenario = getScenarioByConfig(config);
@@ -66,6 +70,22 @@ export function CallStage({
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [transcript]);
+
+  useEffect(() => {
+    if (elapsedSeconds < MAX_CALL_SECONDS) {
+      autoEndedRef.current = false;
+      return;
+    }
+    if (status === "connected" && !autoEndedRef.current) {
+      autoEndedRef.current = true;
+      onEndCall();
+    }
+  }, [elapsedSeconds, onEndCall, status]);
+
+  const remainingSeconds = Math.max(0, MAX_CALL_SECONDS - elapsedSeconds);
+  const remainingMinutes = Math.max(1, Math.ceil(remainingSeconds / 60));
+  const showWrapUpNotice =
+    status === "connected" && elapsedSeconds >= WRAP_UP_NOTICE_SECONDS;
 
   const isConnecting = status === "connecting" || status === "reconnecting";
   const isUserSpeaking = !isMuted && !isModelSpeaking && userVolume > 0.14;
@@ -119,8 +139,18 @@ export function CallStage({
             }`}
           />
           {formatDuration(elapsedSeconds)}
+          <span className="text-slate-400 dark:text-slate-500">
+            / {formatDuration(MAX_CALL_SECONDS)}
+          </span>
         </span>
       </div>
+
+      {showWrapUpNotice && (
+        <div className="rounded-2xl border border-[#DEC994] bg-[#FBF6E8] px-4 py-2.5 text-center text-xs font-semibold text-[#7A5B1A] dark:border-[#C9A962]/35 dark:bg-[#101B33] dark:text-[#E2CB92]">
+          Wrapping up soon — about {remainingMinutes} min left in this session.
+          Tap <strong>End &amp; See Feedback</strong> anytime.
+        </div>
+      )}
 
       {/* Main voice studio card */}
       <div className="glass-card flex flex-1 flex-col items-center justify-center gap-5 rounded-3xl px-4 py-8 sm:px-8">
@@ -181,8 +211,7 @@ export function CallStage({
             {statusText}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Speak naturally anytime — you can pause or interrupt like a real
-            call.
+            Aim for 3–5 minutes for your best scorecard (10 min max per call).
           </p>
         </div>
 

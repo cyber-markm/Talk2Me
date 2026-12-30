@@ -462,7 +462,7 @@ export function SetupPanel({
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Practice everyday chats, travel, work calls, and customer
-                service.
+                service (~3–5 min voice session).
               </p>
             </div>
           </button>
@@ -490,7 +490,7 @@ export function SetupPanel({
               </div>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                 Practice real interview questions with an AI recruiter or hiring
-                manager.
+                manager (~3–5 min voice session).
               </p>
             </div>
           </button>
@@ -1009,17 +1009,12 @@ export function SetupPanel({
               </span>
             </span>
           </div>
-          {isOnline && liveCallsRemaining !== null && (
+          {isOnline && (
             <p className="pl-5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {liveCallsRemaining > 0 ? (
+              {liveCallsRemaining === 0 ? (
                 <>
-                  {liveCallsRemaining} of {liveCallsLimit} free AI calls left
-                  today
-                </>
-              ) : (
-                <>
-                  Today&apos;s free AI calls used up — try Teleprompter or
-                  Offline Interview, or{" "}
+                  Today&apos;s free AI calls used up — try Teleprompter, Sound
+                  Drills, or Offline Interview, or{" "}
                   <button
                     type="button"
                     onClick={onOpenSupport}
@@ -1028,6 +1023,17 @@ export function SetupPanel({
                     support the creator
                   </button>
                   .
+                </>
+              ) : (
+                <>
+                  Est. 3–5 min per call (10 min max)
+                  {liveCallsRemaining !== null && (
+                    <>
+                      {" "}
+                      · {liveCallsRemaining} of {liveCallsLimit} free AI calls
+                      left today
+                    </>
+                  )}
                 </>
               )}
             </p>
