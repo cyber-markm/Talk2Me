@@ -1,4 +1,4 @@
-const CACHE_NAME = "talk2me-offline-v4";
+const CACHE_NAME = "talk2me-offline-v5";
 const PRECACHE_URLS = [
   "/",
   "/terms",
@@ -54,8 +54,9 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
   if (url.pathname.endsWith(".apk")) return;
 
-  // Pre-generated offline audio: cache-first for instant playback with zero network wait
+  // Pre-generated offline audio: cache-first for instant playback (skip Range requests)
   if (url.pathname.startsWith("/audio/")) {
+    if (request.headers.has("range")) return;
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

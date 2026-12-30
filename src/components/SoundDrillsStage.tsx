@@ -8,14 +8,18 @@ import {
   BookmarkCheck,
   Check,
   CheckCircle2,
+  Globe2,
   Loader2,
   Mic,
   Square,
   Volume2,
-  WifiOff,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
-import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import {
+  playElementUrl,
+  prefetchAudioUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
@@ -27,11 +31,12 @@ const OFFLINE_DRILLS: Record<
 
 interface SoundDrillsStageProps {
   accentId: AccentId;
+  speechSpeed: "normal" | "slow";
+  onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
   apiConfigured: boolean | null;
   isOnline: boolean;
   savedPhrases: string[];
-  onChangeNativeLanguage: (lang: NativeLanguageId) => void;
   onBack: () => void;
   onPracticeComplete: () => void;
   onTogglePhrasebookItem: (item: {
@@ -46,18 +51,18 @@ interface SoundDrillsStageProps {
 
 export function SoundDrillsStage({
   accentId,
+  speechSpeed,
+  onChangeSpeechSpeed,
   nativeLanguage,
   apiConfigured,
   isOnline,
   savedPhrases,
-  onChangeNativeLanguage,
   onBack,
   onPracticeComplete,
   onTogglePhrasebookItem,
   onOpenPhrasebook,
 }: SoundDrillsStageProps) {
   const [deckIndex, setDeckIndex] = useState(0);
-  const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
   const [completedDecks, setCompletedDecks] = useState<string[]>([]);
   const [toast, setToast] = useState<{ message: string; saved: boolean } | null>(
     null
@@ -223,6 +228,57 @@ export function SoundDrillsStage({
     }
   };
 
+  const playUrlInstant = (
+    itemKey: string,
+    staticOrBlobUrl: string,
+    rate: number,
+    seq: number,
+    fallbackText: string,
+    isBlob = false
+  ) => {
+    const el = getPlaybackAudioElement();
+    el.onended = () => {
+      if (seq === playbackSeqRef.current) setPlayingItemKey(null);
+    };
+    el.onerror = () => {
+      if (seq === playbackSeqRef.current) {
+        playBrowserFallback(itemKey, fallbackText, seq);
+      }
+    };
+    if (isBlob) {
+      setLoadingItemKey(null);
+      setPlayingItemKey(itemKey);
+      void playElementUrl(el, staticOrBlobUrl, rate).catch(() => {
+        if (seq === playbackSeqRef.current) {
+          playBrowserFallback(itemKey, fallbackText, seq);
+        }
+      });
+      return;
+    }
+    setLoadingItemKey(null);
+    setPlayingItemKey(itemKey);
+    void resolveCachedAudioUrl(staticOrBlobUrl, 4000).then((resolved) => {
+      if (seq !== playbackSeqRef.current) return;
+      if (!resolved) {
+        playBrowserFallback(itemKey, fallbackText, seq);
+        return;
+      }
+      void playElementUrl(el, resolved, rate).catch(() => {
+        if (seq === playbackSeqRef.current) {
+          playBrowserFallback(itemKey, fallbackText, seq);
+        }
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (accentId !== "us") return;
+    prefetchAudioUrl(activeDeckAudio?.sentence);
+    if (activeDeckAudio?.words) {
+      Object.values(activeDeckAudio.words).forEach((u) => prefetchAudioUrl(u));
+    }
+  }, [accentId, activeDeckAudio]);
+
   const playDrillItem = async (itemKey: string, fallbackText: string) => {
     if (playingItemKey === itemKey || loadingItemKey === itemKey) {
       stopPlayback();
@@ -235,101 +291,126 @@ export function SoundDrillsStage({
     const wordRate = speechSpeed === "slow" ? 0.78 : 1.0;
     const sentenceRate = speechSpeed === "slow" ? 0.8 : 1.0;
 
-    const playUrl = (url: string, rate = 1.0) => {
-      if (seq !== playbackSeqRef.current) return;
-      el.onended = () => {
-        if (seq === playbackSeqRef.current) {
-          setPlayingItemKey(null);
+    const tryBundledUsFallback = (): boolean => {
+      if (itemKey === "sentence" && activeDeckAudio?.sentence) {
+        playUrlInstant(itemKey, activeDeckAudio.sentence, sentenceRate, seq, fallbackText);
+        return true;
+      }
+      const wordMatch = /^word:(\d+):(left|right)$/.exec(itemKey);
+      if (wordMatch) {
+        const idx = Number.parseInt(wordMatch[1], 10);
+        const side = wordMatch[2] as "left" | "right";
+        const word = activeDeck.pairs[idx]?.[side]?.toLowerCase();
+        const staticWordUrl = word ? activeDeckAudio?.words?.[word] : undefined;
+        if (staticWordUrl) {
+          playUrlInstant(itemKey, staticWordUrl, wordRate, seq, fallbackText);
+          return true;
         }
-      };
-      el.onerror = () => {
-        if (seq === playbackSeqRef.current) {
-          playBrowserFallback(itemKey, fallbackText, seq);
+      }
+      const pairMatch = /^pair:(\d+)$/.exec(itemKey);
+      if (pairMatch) {
+        const idx = Number.parseInt(pairMatch[1], 10);
+        const pair = activeDeck.pairs[idx];
+        const leftUrl = pair
+          ? activeDeckAudio?.words?.[pair.left.toLowerCase()]
+          : undefined;
+        const rightUrl = pair
+          ? activeDeckAudio?.words?.[pair.right.toLowerCase()]
+          : undefined;
+        if (leftUrl && rightUrl) {
+          setLoadingItemKey(null);
+          setPlayingItemKey(itemKey);
+          void Promise.all([
+            resolveCachedAudioUrl(leftUrl, 4000),
+            resolveCachedAudioUrl(rightUrl, 4000),
+          ]).then(([leftRes, rightRes]) => {
+            if (seq !== playbackSeqRef.current) return;
+            if (!leftRes || !rightRes) {
+              playBrowserFallback(itemKey, fallbackText, seq);
+              return;
+            }
+            el.onended = () => {
+              if (seq !== playbackSeqRef.current) return;
+              const gapMs = speechSpeed === "slow" ? 600 : 350;
+              pairTimerRef.current = setTimeout(() => {
+                pairTimerRef.current = null;
+                if (seq !== playbackSeqRef.current) return;
+                playUrlInstant(itemKey, rightRes, wordRate, seq, fallbackText, true);
+              }, gapMs);
+            };
+            el.onerror = () => {
+              if (seq === playbackSeqRef.current) {
+                playBrowserFallback(itemKey, fallbackText, seq);
+              }
+            };
+            void playElementUrl(el, leftRes, wordRate).catch(() => {
+              if (seq === playbackSeqRef.current) {
+                playBrowserFallback(itemKey, fallbackText, seq);
+              }
+            });
+          });
+          return true;
         }
-      };
-      el.playbackRate = rate;
-      el.src = url;
-      setLoadingItemKey(null);
-      setPlayingItemKey(itemKey);
-      void el.play().catch(() => {
-        if (seq === playbackSeqRef.current) {
-          playBrowserFallback(itemKey, fallbackText, seq);
-        }
-      });
+      }
+      return false;
     };
 
-    // 1. Check bundled offline audio first (instant, 0 API quota, 100% offline)
-    if (itemKey === "sentence" && activeDeckAudio?.sentence) {
-      playUrl(activeDeckAudio.sentence, sentenceRate);
-      return;
-    }
-
-    const wordMatch = /^word:(\d+):(left|right)$/.exec(itemKey);
-    if (wordMatch) {
-      const idx = Number.parseInt(wordMatch[1], 10);
-      const side = wordMatch[2] as "left" | "right";
-      const word = activeDeck.pairs[idx]?.[side]?.toLowerCase();
-      const staticWordUrl = word ? activeDeckAudio?.words?.[word] : undefined;
-      if (staticWordUrl) {
-        playUrl(staticWordUrl, wordRate);
-        return;
+    const tryMatchingDeviceAccentVoice = (): boolean => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        return false;
       }
-    }
-
-    const pairMatch = /^pair:(\d+)$/.exec(itemKey);
-    if (pairMatch) {
-      const idx = Number.parseInt(pairMatch[1], 10);
-      const pair = activeDeck.pairs[idx];
-      const leftUrl = pair
-        ? activeDeckAudio?.words?.[pair.left.toLowerCase()]
-        : undefined;
-      const rightUrl = pair
-        ? activeDeckAudio?.words?.[pair.right.toLowerCase()]
-        : undefined;
-      if (leftUrl && rightUrl) {
-        el.onended = () => {
-          if (seq !== playbackSeqRef.current) return;
-          const gapMs = speechSpeed === "slow" ? 600 : 350;
-          pairTimerRef.current = setTimeout(() => {
-            pairTimerRef.current = null;
-            if (seq !== playbackSeqRef.current) return;
-            playUrl(rightUrl, wordRate);
-          }, gapMs);
+      const targetLang = accent.languageCode.toLowerCase();
+      const voices = window.speechSynthesis.getVoices();
+      const exactMatch = voices.find((v) =>
+        v.lang.toLowerCase().startsWith(targetLang)
+      );
+      if (!exactMatch) return false;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(fallbackText);
+        utterance.voice = exactMatch;
+        utterance.lang = accent.languageCode;
+        utterance.rate = speechSpeed === "slow" ? 0.72 : 0.95;
+        utterance.onend = () => {
+          if (seq === playbackSeqRef.current) setPlayingItemKey(null);
         };
-        el.onerror = () => {
-          if (seq === playbackSeqRef.current) {
-            playBrowserFallback(itemKey, fallbackText, seq);
-          }
+        utterance.onerror = () => {
+          if (seq === playbackSeqRef.current) setPlayingItemKey(null);
         };
-        el.playbackRate = wordRate;
-        el.src = leftUrl;
         setLoadingItemKey(null);
         setPlayingItemKey(itemKey);
-        void el.play().catch(() => {
-          if (seq === playbackSeqRef.current) {
-            playBrowserFallback(itemKey, fallbackText, seq);
-          }
-        });
-        return;
+        window.speechSynthesis.speak(utterance);
+        return true;
+      } catch {
+        return false;
       }
+    };
+
+    // 1. If US accent is selected, play instant bundled studio audio directly
+    if (accentId === "us") {
+      if (tryBundledUsFallback()) return;
     }
 
-    // 2. Fallback to live TTS API (only if clip not yet pre-generated)
-    if (!usingNaturalVoice) {
-      playBrowserFallback(itemKey, fallbackText, seq);
-      return;
-    }
-
+    // 2. For non-US accents (British, Australian, Canadian, International):
+    //    Check in-memory accent cache first, then live TTS API, then matching locale voice
     const cacheKey = `${accentId}:${activeDeck.id}:${itemKey}:${speechSpeed}`;
     const cachedUrl = blobCacheRef.current.get(cacheKey);
     if (cachedUrl) {
-      playUrl(cachedUrl, 1.0);
+      playUrlInstant(itemKey, cachedUrl, 1.0, seq, fallbackText, true);
+      return;
+    }
+
+    if (!usingNaturalVoice) {
+      if (tryMatchingDeviceAccentVoice()) return;
+      if (tryBundledUsFallback()) return;
+      playBrowserFallback(itemKey, fallbackText, seq);
       return;
     }
 
     // Unlock persistent HTMLAudioElement synchronously inside the user tap for mobile browsers
     el.onended = null;
     el.onerror = null;
+    el.dataset.resolvedUrl = "";
     el.src = SILENT_WAV_DATA_URI;
     void el
       .play()
@@ -343,7 +424,7 @@ export function SoundDrillsStage({
 
     setLoadingItemKey(itemKey);
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 5500);
     try {
       const qs = new URLSearchParams({
         deck: activeDeck.id,
@@ -358,8 +439,11 @@ export function SoundDrillsStage({
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       blobCacheRef.current.set(cacheKey, url);
-      playUrl(url, 1.0);
+      playUrlInstant(itemKey, url, 1.0, seq, fallbackText, true);
     } catch {
+      if (seq !== playbackSeqRef.current) return;
+      if (tryMatchingDeviceAccentVoice()) return;
+      if (tryBundledUsFallback()) return;
       playBrowserFallback(itemKey, fallbackText, seq);
     } finally {
       window.clearTimeout(timeoutId);
@@ -437,7 +521,7 @@ export function SoundDrillsStage({
   const handleChangeSpeed = (mode: "normal" | "slow") => {
     if (mode !== speechSpeed) {
       stopPlayback();
-      setSpeechSpeed(mode);
+      onChangeSpeechSpeed(mode);
     }
   };
 
@@ -523,44 +607,26 @@ export function SoundDrillsStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-white p-1 dark:border-[#1E2B45] dark:bg-[#0C1426]">
-            {NATIVE_LANGUAGE_OPTIONS.map((opt) => {
-              const active = nativeLanguage === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeNativeLanguage(opt.id)}
-                  className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
-                    active
-                      ? "bg-[#0B162C] text-[#F6F3EC] shadow-xs dark:bg-[#14223E] dark:text-[#F4F2EC] dark:ring-1 dark:ring-[#C9A962]/60"
-                      : "text-slate-600 hover:text-[#0B1324] dark:text-slate-300 dark:hover:text-[#F4F2EC]"
-                  }`}
-                >
-                  {opt.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-            {hasOfflineDeckAudio ? (
-              <>
-                <Volume2 className="h-3.5 w-3.5" />
-                Natural Offline Voice
-              </>
-            ) : usingNaturalVoice ? (
-              <>
-                <Volume2 className="h-3.5 w-3.5" />
-                {accent.shortLabel} Voice
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5" />
-                Offline Device Voice
-              </>
-            )}
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+            <Globe2 className="h-3 w-3" />
+            {accent.regionBadge} · {accent.shortLabel}
           </span>
+          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
+            {(["normal", "slow"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => handleChangeSpeed(mode)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  speechSpeed === mode
+                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82]"
+                    : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400"
+                }`}
+              >
+                {mode === "normal" ? "Normal" : "Slow"}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -641,23 +707,6 @@ export function SoundDrillsStage({
             <h2 className="text-2xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
               {activeDeck.title}
             </h2>
-          </div>
-
-          <div className="inline-flex items-center gap-1 rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] p-1 dark:border-[#1E2B45] dark:bg-[#080F1E]">
-            {(["normal", "slow"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => handleChangeSpeed(mode)}
-                className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
-                  speechSpeed === mode
-                    ? "bg-white text-[#0B1324] shadow-xs dark:bg-[#162544] dark:text-[#F4F2EC]"
-                    : "text-slate-500 hover:text-[#0B1324] dark:text-slate-400 dark:hover:text-[#F4F2EC]"
-                }`}
-              >
-                {mode === "normal" ? "Normal" : "Slow"}
-              </button>
-            ))}
           </div>
         </div>
 

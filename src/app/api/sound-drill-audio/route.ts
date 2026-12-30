@@ -121,53 +121,70 @@ export async function GET(request: Request) {
       ? `${accent.previewStyle}; ${deck.ttsStyleCue}; speaking slowly and deliberately with a clean pause so a learner can hear every sound clearly`
       : `${accent.previewStyle}; ${deck.ttsStyleCue}`;
 
+  const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
   try {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: { apiVersion: "v1beta" },
     });
 
-    const interaction = await ai.interactions.create(
-      {
-        model: "gemini-3.8-flash-lite-tts",
-        store: false,
-        input: [
+    let audioData: string | undefined;
+    let mimeType = "audio/wav";
+    let lastErr: unknown = null;
+
+    for (const model of ttsModels) {
+      try {
+        const interaction = await ai.interactions.create(
           {
-            type: "user_input",
-            content: [
+            model,
+            store: false,
+            input: [
               {
-                type: "text",
-                text: spokenText,
-                annotations: [
+                type: "user_input",
+                content: [
                   {
-                    type: "speech_metadata",
-                    style,
+                    type: "text",
+                    text: spokenText,
+                    annotations: [
+                      {
+                        type: "speech_metadata",
+                        style,
+                      },
+                    ],
                   },
                 ],
               },
             ],
-          },
-        ],
-        response_format: { type: "audio" },
-        generation_config: {
-          speech_config: [
-            {
-              voice: accent.fallbackVoice,
-              language: accent.languageCode,
+            response_format: { type: "audio" },
+            generation_config: {
+              speech_config: [
+                {
+                  voice: accent.fallbackVoice,
+                  language: accent.languageCode,
+                },
+              ],
             },
-          ],
-        },
-        api_version: "v1beta",
-      },
-      { maxRetries: 0, timeout_ms: 8000 }
-    );
+            api_version: "v1beta",
+          },
+          { maxRetries: 0, timeout_ms: 4500 }
+        );
 
-    const audioData = interaction.output_audio?.data;
-    if (!audioData) {
-      throw new Error("TTS returned no audio data");
+        if (interaction.output_audio?.data) {
+          audioData = interaction.output_audio.data;
+          mimeType = interaction.output_audio.mime_type || "audio/wav";
+          break;
+        }
+      } catch (err) {
+        lastErr = err;
+      }
     }
 
-    const mimeType = interaction.output_audio?.mime_type || "audio/wav";
+    if (!audioData) {
+      throw lastErr instanceof Error
+        ? lastErr
+        : new Error("TTS returned no audio data");
+    }
+
     const bytes = new Uint8Array(Buffer.from(audioData, "base64"));
 
     saveToCache(cacheKey, { bytes, mimeType });

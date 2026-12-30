@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { ACCENTS } from "@/lib/accents";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import {
+  playElementUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { playTapChime } from "@/lib/sound-fx";
 import type { AccentId, NativeLanguageId, UserPreferences } from "@/lib/types";
@@ -121,11 +125,16 @@ export function OnboardingModal({
     el.onerror = () => {
       if (seq === seqRef.current) setPlayingAccent(null);
     };
-    el.src = url;
-    el.playbackRate = 1;
     setPlayingAccent(id);
-    void el.play().catch(() => {
-      if (seq === seqRef.current) setPlayingAccent(null);
+    void resolveCachedAudioUrl(url, 4000).then((resolved) => {
+      if (seq !== seqRef.current) return;
+      if (!resolved) {
+        setPlayingAccent(null);
+        return;
+      }
+      void playElementUrl(el, resolved, 1).catch(() => {
+        if (seq === seqRef.current) setPlayingAccent(null);
+      });
     });
   };
 

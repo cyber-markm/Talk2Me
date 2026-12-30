@@ -113,6 +113,7 @@ export default function HomePage() {
   const [dailyQuests, setDailyQuests] =
     useState<DailyQuestProgress>(emptyDailyQuests);
   const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
   const [completedProgramDays, setCompletedProgramDays] = useState<number[]>(
     []
   );
@@ -201,10 +202,13 @@ export default function HomePage() {
       setWarmupDoneToday(isWarmupDoneToday());
       const savedPrefs = loadUserPreferences();
       if (savedPrefs) {
+        const savedSpeed = savedPrefs.speed === "slow" ? "slow" : "normal";
+        setSpeechSpeed(savedSpeed);
         setConfig((prev) => ({
           ...prev,
           accentId: savedPrefs.accentId,
           nativeLanguage: savedPrefs.nativeLanguage,
+          pace: savedSpeed === "slow" ? "steady" : "natural",
           cebuanoCoaching: true,
           mode: savedPrefs.goal === "interview" ? "interview" : "conversation",
           scenarioId:
@@ -486,6 +490,15 @@ export default function HomePage() {
       cebuanoCoaching: true,
     }));
     patchUserPreferences({ nativeLanguage: lang });
+  }, []);
+
+  const handleSelectSpeechSpeed = useCallback((speed: "normal" | "slow") => {
+    setSpeechSpeed(speed);
+    setConfig((prev) => ({
+      ...prev,
+      pace: speed === "slow" ? "steady" : "natural",
+    }));
+    patchUserPreferences({ speed });
   }, []);
 
   const handleBackFromSubView = useCallback(() => {
@@ -873,6 +886,8 @@ export default function HomePage() {
             onChangeSetupMode={setSetupMode}
             onSelectAccent={handleSelectAccent}
             onSelectNativeLanguage={handleSelectNativeLanguage}
+            speechSpeed={speechSpeed}
+            onChangeSpeechSpeed={handleSelectSpeechSpeed}
             streak={streak}
             xpData={xpData}
             dailyQuests={dailyQuests}
@@ -923,7 +938,6 @@ export default function HomePage() {
             accentId={config.accentId}
             completedDays={completedProgramDays}
             nativeLanguage={resolveNativeLanguage(config)}
-            onChangeNativeLanguage={handleSelectNativeLanguage}
             onToggleDayComplete={handleToggleProgramDayComplete}
             onLaunchTask={handleLaunchProgramTask}
             onBack={() => {
@@ -936,9 +950,10 @@ export default function HomePage() {
         {view === "quiz" && (
           <QuizGameStage
             accentId={config.accentId}
+            speechSpeed={speechSpeed}
+            onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onFinishRound={(score, total, modeLabel) =>
               rewardPractice(
@@ -956,9 +971,10 @@ export default function HomePage() {
         {view === "phrase-upgrades" && (
           <PhraseUpgradesStage
             accentId={config.accentId}
+            speechSpeed={speechSpeed}
+            onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Native Upgrades Practiced!")
@@ -983,9 +999,10 @@ export default function HomePage() {
         {view === "shadowing" && (
           <ShadowingStage
             accentId={config.accentId}
+            speechSpeed={speechSpeed}
+            onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Dialogue Practiced!")
@@ -998,11 +1015,12 @@ export default function HomePage() {
         {view === "sound-drills" && (
           <SoundDrillsStage
             accentId={config.accentId}
+            speechSpeed={speechSpeed}
+            onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
             apiConfigured={apiConfigured}
             isOnline={isOnline}
             savedPhrases={savedPhrases}
-            onChangeNativeLanguage={handleSelectNativeLanguage}
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("drill", 30, "Sound Drill Complete!")

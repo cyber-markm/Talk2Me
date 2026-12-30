@@ -15,7 +15,11 @@ import {
   WifiOff,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
-import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import {
+  playElementUrl,
+  prefetchAudioUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { SHADOWING_DIALOGUES } from "@/lib/shadowing";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
@@ -26,9 +30,10 @@ const OFFLINE_SHADOWING: Record<string, Record<string, string>> =
 
 interface ShadowingStageProps {
   accentId: AccentId;
+  speechSpeed: "normal" | "slow";
+  onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
-  onChangeNativeLanguage: (lang: NativeLanguageId) => void;
   onBack: () => void;
   onPracticeComplete: () => void;
   onTogglePhrasebookItem: (item: {
@@ -43,9 +48,10 @@ interface ShadowingStageProps {
 
 export function ShadowingStage({
   accentId,
+  speechSpeed,
+  onChangeSpeechSpeed,
   nativeLanguage,
   savedPhrases,
-  onChangeNativeLanguage,
   onBack,
   onPracticeComplete,
   onTogglePhrasebookItem,
@@ -53,7 +59,6 @@ export function ShadowingStage({
 }: ShadowingStageProps) {
   const accent = getAccentById(accentId);
   const [dialogueIndex, setDialogueIndex] = useState(0);
-  const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [recordingLine, setRecordingLine] = useState<number | null>(null);
   const [recordedUrls, setRecordedUrls] = useState<Record<string, string>>({});
@@ -78,6 +83,9 @@ export function ShadowingStage({
   const activeDialogue = SHADOWING_DIALOGUES[dialogueIndex] ?? SHADOWING_DIALOGUES[0];
   const dialogueAudio = OFFLINE_SHADOWING[activeDialogue.id] ?? {};
   const hasOfflineDialogue = Object.keys(dialogueAudio).length > 0;
+  useEffect(() => {
+    Object.values(dialogueAudio).forEach((u) => prefetchAudioUrl(u));
+  }, [activeDialogue.id, dialogueAudio]);
   const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
   const tipText =
     nativeLanguage === "tagalog"
@@ -213,9 +221,14 @@ export function ShadowingStage({
         if (seq === seqRef.current) onComplete();
       };
       el.onerror = fallbackSpeak;
-      el.playbackRate = rate;
-      el.src = staticUrl;
-      void el.play().catch(fallbackSpeak);
+      void resolveCachedAudioUrl(staticUrl, 4000).then((resolved) => {
+        if (seq !== seqRef.current) return;
+        if (!resolved) {
+          fallbackSpeak();
+          return;
+        }
+        void playElementUrl(el, resolved, rate).catch(fallbackSpeak);
+      });
       return;
     }
 
@@ -386,43 +399,31 @@ export function ShadowingStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-white p-1 dark:border-[#1E2B45] dark:bg-[#0C1426]">
-            {NATIVE_LANGUAGE_OPTIONS.map((opt) => {
-              const active = nativeLanguage === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeNativeLanguage(opt.id)}
-                  className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
-                    active
-                      ? "bg-[#0B162C] text-[#F6F3EC] shadow-xs dark:bg-[#14223E] dark:text-[#F4F2EC] dark:ring-1 dark:ring-[#C9A962]/60"
-                      : "text-slate-600 hover:text-[#0B1324] dark:text-slate-300 dark:hover:text-[#F4F2EC]"
-                  }`}
-                >
-                  {opt.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-
           <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
             <Globe2 className="h-3 w-3" />
             {accent.regionBadge} · {accent.shortLabel}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-            {hasOfflineDialogue ? (
-              <>
-                <Volume2 className="h-3.5 w-3.5" />
-                Natural Offline Voice
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5" />
-                100% Offline
-              </>
-            )}
-          </span>
+          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
+            {(["normal", "slow"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  if (mode !== speechSpeed) {
+                    stopAudio();
+                    onChangeSpeechSpeed(mode);
+                  }
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  speechSpeed === mode
+                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82]"
+                    : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400"
+                }`}
+              >
+                {mode === "normal" ? "Normal" : "Slow"}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -456,27 +457,6 @@ export function ShadowingStage({
               Self-practice mode (no AI score) — listen to natural native
               rhythm, echo each line, and compare your voice side-by-side.
             </p>
-          </div>
-          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] p-0.5 dark:border-[#1E2B45] dark:bg-[#080F1E]">
-            {(["normal", "slow"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => {
-                  if (mode !== speechSpeed) {
-                    stopAudio();
-                    setSpeechSpeed(mode);
-                  }
-                }}
-                className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
-                  speechSpeed === mode
-                    ? "bg-white text-[#0B1324] shadow-xs dark:bg-[#162544] dark:text-[#F4F2EC]"
-                    : "text-slate-500 hover:text-[#0B1324] dark:text-slate-400"
-                }`}
-              >
-                {mode === "normal" ? "Normal" : "Slow (0.8x)"}
-              </button>
-            ))}
           </div>
         </div>
 

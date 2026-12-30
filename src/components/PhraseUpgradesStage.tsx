@@ -15,7 +15,11 @@ import {
   WifiOff,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
-import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import {
+  playElementUrl,
+  prefetchAudioUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import {
   PHRASE_UPGRADES,
@@ -30,9 +34,10 @@ const OFFLINE_UPGRADES: Record<string, string> =
 
 interface PhraseUpgradesStageProps {
   accentId: AccentId;
+  speechSpeed: "normal" | "slow";
+  onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
-  onChangeNativeLanguage: (lang: NativeLanguageId) => void;
   onBack: () => void;
   onPracticeComplete: () => void;
   onTogglePhrasebookItem: (item: {
@@ -47,9 +52,10 @@ interface PhraseUpgradesStageProps {
 
 export function PhraseUpgradesStage({
   accentId,
+  speechSpeed,
+  onChangeSpeechSpeed,
   nativeLanguage,
   savedPhrases,
-  onChangeNativeLanguage,
   onBack,
   onPracticeComplete,
   onTogglePhrasebookItem,
@@ -58,7 +64,6 @@ export function PhraseUpgradesStage({
   const accent = getAccentById(accentId);
   const [category, setCategory] = useState<PhraseUpgradeCategory>("All");
   const [cardIndex, setCardIndex] = useState(0);
-  const [speechSpeed, setSpeechSpeed] = useState<"normal" | "slow">("normal");
   const [practicedIds, setPracticedIds] = useState<string[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -88,6 +93,11 @@ export function PhraseUpgradesStage({
   const activeCard = filteredCards[safeIndex] ?? PHRASE_UPGRADES[0];
   const staticUpgradeUrl = OFFLINE_UPGRADES[activeCard.id];
   const hasOfflineVoice = Boolean(staticUpgradeUrl);
+  useEffect(() => {
+    prefetchAudioUrl(staticUpgradeUrl);
+    const nextCard = filteredCards[safeIndex + 1];
+    if (nextCard) prefetchAudioUrl(OFFLINE_UPGRADES[nextCard.id]);
+  }, [staticUpgradeUrl, filteredCards, safeIndex]);
   const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
   const isSaved = savedSet.has(activeCard.sayThis.trim().toLowerCase());
   const isPracticed = practicedIds.includes(activeCard.id);
@@ -218,10 +228,16 @@ export function PhraseUpgradesStage({
         if (seq === seqRef.current) setIsSpeaking(false);
       };
       el.onerror = speakFallback;
-      el.playbackRate = speechSpeed === "slow" ? 0.8 : 1.0;
-      el.src = staticUpgradeUrl;
+      const rate = speechSpeed === "slow" ? 0.8 : 1.0;
       setIsSpeaking(true);
-      void el.play().catch(speakFallback);
+      void resolveCachedAudioUrl(staticUpgradeUrl, 4000).then((resolved) => {
+        if (seq !== seqRef.current) return;
+        if (!resolved) {
+          speakFallback();
+          return;
+        }
+        void playElementUrl(el, resolved, rate).catch(speakFallback);
+      });
       return;
     }
 
@@ -359,43 +375,31 @@ export function PhraseUpgradesStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-white p-1 dark:border-[#1E2B45] dark:bg-[#0C1426]">
-            {NATIVE_LANGUAGE_OPTIONS.map((opt) => {
-              const active = nativeLanguage === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeNativeLanguage(opt.id)}
-                  className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
-                    active
-                      ? "bg-[#0B162C] text-[#F6F3EC] shadow-xs dark:bg-[#14223E] dark:text-[#F4F2EC] dark:ring-1 dark:ring-[#C9A962]/60"
-                      : "text-slate-600 hover:text-[#0B1324] dark:text-slate-300 dark:hover:text-[#F4F2EC]"
-                  }`}
-                >
-                  {opt.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-
           <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
             <Globe2 className="h-3 w-3" />
             {accent.regionBadge} · {accent.shortLabel}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-            {hasOfflineVoice ? (
-              <>
-                <Volume2 className="h-3.5 w-3.5" />
-                Natural Offline Voice
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5" />
-                100% Offline
-              </>
-            )}
-          </span>
+          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
+            {(["normal", "slow"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  if (mode !== speechSpeed) {
+                    stopSpeech();
+                    onChangeSpeechSpeed(mode);
+                  }
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  speechSpeed === mode
+                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82]"
+                    : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400"
+                }`}
+              >
+                {mode === "normal" ? "Normal" : "Slow"}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -551,30 +555,8 @@ export function PhraseUpgradesStage({
           </p>
         )}
 
-        {/* Listen + Speed + Record & Compare */}
+        {/* Listen + Record & Compare */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F9F7F2] p-0.5 dark:border-[#1E2B45] dark:bg-[#080F1E]">
-            {(["normal", "slow"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => {
-                  if (mode !== speechSpeed) {
-                    stopSpeech();
-                    setSpeechSpeed(mode);
-                  }
-                }}
-                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
-                  speechSpeed === mode
-                    ? "bg-white text-[#0B1324] shadow-xs dark:bg-[#162544] dark:text-[#F4F2EC]"
-                    : "text-slate-500 hover:text-[#0B1324] dark:text-slate-400"
-                }`}
-              >
-                {mode === "normal" ? "Normal" : "Slow"}
-              </button>
-            ))}
-          </div>
-
           <button
             type="button"
             onClick={handleListen}

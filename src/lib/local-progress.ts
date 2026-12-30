@@ -527,6 +527,7 @@ function sanitizeUserPreferences(raw: unknown): UserPreferences | null {
     goal: obj.goal as UserPreferences["goal"],
     nativeLanguage: obj.nativeLanguage as NativeLanguageId,
     accentId: obj.accentId as AccentId,
+    speed: obj.speed === "slow" ? "slow" : "normal",
   };
 }
 
@@ -558,11 +559,13 @@ export function patchUserPreferences(
     goal: "everyday" as const,
     nativeLanguage: "bisaya" as const,
     accentId: "us" as const,
+    speed: "normal" as const,
   };
   const next: UserPreferences = {
     goal: partial.goal ?? current.goal,
     nativeLanguage: partial.nativeLanguage ?? current.nativeLanguage,
     accentId: partial.accentId ?? current.accentId,
+    speed: partial.speed ?? current.speed ?? "normal",
   };
   saveUserPreferences(next);
   return next;

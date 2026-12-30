@@ -185,4 +185,5 @@ export interface UserPreferences {
   goal: "interview" | "work" | "everyday";
   nativeLanguage: NativeLanguageId;
   accentId: AccentId;
+  speed?: "normal" | "slow";
 }

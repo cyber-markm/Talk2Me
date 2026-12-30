@@ -13,7 +13,6 @@ import {
   Trophy,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
-import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
 import { playTapChime } from "@/lib/sound-fx";
 import {
   PROGRAM_WEEKS,
@@ -27,7 +26,6 @@ interface ThirtyDayStageProps {
   accentId: AccentId;
   completedDays: number[];
   nativeLanguage: NativeLanguageId;
-  onChangeNativeLanguage: (lang: NativeLanguageId) => void;
   onToggleDayComplete: (day: number) => void;
   onLaunchTask: (target: ProgramTaskTarget) => void;
   onBack: () => void;
@@ -44,7 +42,6 @@ export function ThirtyDayStage({
   accentId,
   completedDays,
   nativeLanguage,
-  onChangeNativeLanguage,
   onToggleDayComplete,
   onLaunchTask,
   onBack,
@@ -99,34 +96,10 @@ export function ThirtyDayStage({
           Back to Home
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
-            <Globe2 className="h-3 w-3" />
-            {accent.regionBadge} · {accent.shortLabel}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
-            100% Offline · 30-Day Program
-          </span>
-          <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
-            {NATIVE_LANGUAGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  playTapChime();
-                  onChangeNativeLanguage(opt.id);
-                }}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                  nativeLanguage === opt.id
-                    ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82]"
-                    : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400 dark:hover:text-[#F4F2EC]"
-                }`}
-              >
-                {opt.shortLabel}
-              </button>
-            ))}
-          </div>
-        </div>
+        <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+          <Globe2 className="h-3 w-3" />
+          {accent.regionBadge} · {accent.shortLabel}
+        </span>
       </div>
 
       {/* Hero Progress Card */}

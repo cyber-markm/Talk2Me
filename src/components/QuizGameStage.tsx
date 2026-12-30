@@ -18,6 +18,11 @@ import {
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
 import { NATIVE_LANGUAGE_OPTIONS } from "@/lib/languages";
+import {
+  playElementUrl,
+  prefetchAudioUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { PHRASE_UPGRADES, type PhraseUpgradeCard } from "@/lib/phrase-upgrades";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
@@ -45,9 +50,10 @@ interface SwapQuestion {
 
 interface QuizGameStageProps {
   accentId: AccentId;
+  speechSpeed: "normal" | "slow";
+  onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
   savedPhrases: string[];
-  onChangeNativeLanguage: (lang: NativeLanguageId) => void;
   onBack: () => void;
   onFinishRound: (score: number, total: number, modeLabel: string) => void;
   onTogglePhrasebookItem: (
@@ -130,9 +136,10 @@ function getComboLabel(combo: number): string | null {
 
 export function QuizGameStage({
   accentId,
+  speechSpeed,
+  onChangeSpeechSpeed,
   nativeLanguage,
   savedPhrases,
-  onChangeNativeLanguage,
   onBack,
   onFinishRound,
   onTogglePhrasebookItem,
@@ -152,7 +159,6 @@ export function QuizGameStage({
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [finished, setFinished] = useState(false);
-  const [speed, setSpeed] = useState<"normal" | "slow">("normal");
   const [playingKey, setPlayingKey] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -258,14 +264,19 @@ export function QuizGameStage({
       el.onerror = () => {
         if (seq === seqRef.current) playSpeechFallback();
       };
-      el.src = url;
-      el.playbackRate = rate;
       setPlayingKey(key);
-      void el.play().catch(() => {
-        if (seq === seqRef.current) playSpeechFallback();
+      void resolveCachedAudioUrl(url, 4000).then((resolved) => {
+        if (seq !== seqRef.current) return;
+        if (!resolved) {
+          playSpeechFallback();
+          return;
+        }
+        void playElementUrl(el, resolved, rate).catch(() => {
+          if (seq === seqRef.current) playSpeechFallback();
+        });
       });
     },
-    [stopAudio]
+    [stopAudio, accent.languageCode]
   );
 
   const resetRound = useCallback(
@@ -295,6 +306,27 @@ export function QuizGameStage({
   const correctAnswer =
     mode === "ear" ? activeEar?.targetWord : activeSwap?.card.sayThis;
 
+  useEffect(() => {
+    if (finished) return;
+    if (mode === "ear" && activeEar) {
+      const words = OFFLINE_DRILLS[activeEar.deckId]?.words;
+      prefetchAudioUrl(words?.[activeEar.choices[0]]);
+      prefetchAudioUrl(words?.[activeEar.choices[1]]);
+      const nextEar = earQuestions[qIndex + 1];
+      if (nextEar) {
+        prefetchAudioUrl(
+          OFFLINE_DRILLS[nextEar.deckId]?.words?.[nextEar.targetWord]
+        );
+      }
+    } else if (mode === "swap" && activeSwap) {
+      prefetchAudioUrl(OFFLINE_UPGRADES[activeSwap.card.id]);
+      const nextSwap = swapQuestions[qIndex + 1];
+      if (nextSwap) {
+        prefetchAudioUrl(OFFLINE_UPGRADES[nextSwap.card.id]);
+      }
+    }
+  }, [finished, mode, activeEar, activeSwap, earQuestions, swapQuestions, qIndex]);
+
   const handleListenEar = () => {
     if (!activeEar) return;
     const url = OFFLINE_DRILLS[activeEar.deckId]?.words?.[activeEar.targetWord];
@@ -302,7 +334,7 @@ export function QuizGameStage({
       "ear-target",
       url,
       activeEar.targetWord,
-      speed === "slow" ? 0.78 : 1
+      speechSpeed === "slow" ? 0.78 : 1
     );
   };
 
@@ -330,7 +362,7 @@ export function QuizGameStage({
         `swap-${activeSwap.card.id}`,
         url,
         activeSwap.card.sayThis,
-        speed === "slow" ? 0.85 : 1
+        speechSpeed === "slow" ? 0.85 : 1
       );
     }
   };
@@ -362,7 +394,7 @@ export function QuizGameStage({
           "ear-target",
           url,
           nextQ.targetWord,
-          speed === "slow" ? 0.78 : 1
+          speechSpeed === "slow" ? 0.78 : 1
         );
       }
     }
@@ -399,25 +431,22 @@ export function QuizGameStage({
             <Globe2 className="h-3 w-3" />
             {accent.regionBadge} · {accent.shortLabel}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300">
-            100% Offline · +40 XP
-          </span>
           <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
-            {NATIVE_LANGUAGE_OPTIONS.map((opt) => (
+            {(["normal", "slow"] as const).map((s) => (
               <button
-                key={opt.id}
+                key={s}
                 type="button"
                 onClick={() => {
                   playTapChime();
-                  onChangeNativeLanguage(opt.id);
+                  onChangeSpeechSpeed(s);
                 }}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                  nativeLanguage === opt.id
+                  speechSpeed === s
                     ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544] dark:text-[#D8BE82]"
                     : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400 dark:hover:text-[#F4F2EC]"
                 }`}
               >
-                {opt.shortLabel}
+                {s === "normal" ? "Normal" : "Slow"}
               </button>
             ))}
           </div>
@@ -593,25 +622,6 @@ export function QuizGameStage({
             <span className="rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-[11px] font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
               {activeEar.deckTitle}
             </span>
-            <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#080F1E]">
-              {(["normal", "slow"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => {
-                    playTapChime();
-                    setSpeed(s);
-                  }}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold capitalize transition ${
-                    speed === s
-                      ? "bg-white text-[#0B1324] shadow-xs dark:bg-[#162544] dark:text-[#D8BE82]"
-                      : "text-slate-500 dark:text-slate-400"
-                  }`}
-                >
-                  {s === "normal" ? "1.0x" : "Slow"}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="space-y-3 text-center">
@@ -660,7 +670,7 @@ export function QuizGameStage({
                         `compare-${word}`,
                         url,
                         word,
-                        speed === "slow" ? 0.78 : 1
+                        speechSpeed === "slow" ? 0.78 : 1
                       );
                     }
                   }}
