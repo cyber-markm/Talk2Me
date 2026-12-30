@@ -1,0 +1,17 @@
+{
+  "name": "talk2me-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android Capacitor wrapper for Talk2Me (points to live HTTPS deployment — zero API keys inside APK).",
+  "scripts": {
+    "cap:sync": "npx cap sync android",
+    "cap:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

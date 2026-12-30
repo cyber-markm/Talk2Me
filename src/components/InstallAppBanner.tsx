@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, Share, Smartphone, X } from "lucide-react";
+import { SUPPORT_CONFIG } from "@/lib/support";
 
 const DISMISS_STORAGE_KEY = "talk2me_install_dismissed_v1";
 
@@ -14,13 +15,18 @@ export function InstallAppBanner() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHint, setShowIosHint] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [dismissed, setDismissed] = useState(true);
   const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const isCapacitor = Boolean(
+      (window as Window & { Capacitor?: unknown }).Capacitor
+    );
     const isStandalone =
+      isCapacitor ||
       window.matchMedia?.("(display-mode: standalone)").matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
     if (isStandalone) return;
@@ -34,10 +40,12 @@ export function InstallAppBanner() {
     setDismissed(false);
 
     const ua = navigator.userAgent || "";
-    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const iosDevice = /iphone|ipad|ipod/i.test(ua);
     const isSafari = /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
-    if (isIos && isSafari) {
+    if (iosDevice && isSafari) {
       setShowIosHint(true);
+    } else if (/android/i.test(ua)) {
+      setIsAndroid(true);
     }
 
     const handleBeforeInstall = (e: Event) => {
@@ -49,6 +57,7 @@ export function InstallAppBanner() {
     const handleInstalled = () => {
       setDeferredPrompt(null);
       setShowIosHint(false);
+      setIsAndroid(false);
       setDismissed(true);
     };
 
@@ -64,6 +73,7 @@ export function InstallAppBanner() {
     setDismissed(true);
     setDeferredPrompt(null);
     setShowIosHint(false);
+    setIsAndroid(false);
     try {
       localStorage.setItem(DISMISS_STORAGE_KEY, "1");
     } catch {
@@ -88,7 +98,7 @@ export function InstallAppBanner() {
     }
   };
 
-  if (dismissed || (!deferredPrompt && !showIosHint)) {
+  if (dismissed || (!deferredPrompt && !showIosHint && !isAndroid)) {
     return null;
   }
 
@@ -100,7 +110,9 @@ export function InstallAppBanner() {
         </div>
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-            {showIosHint ? "Add Talk2Me to Home Screen" : "Install Talk2Me App"}
+            {showIosHint
+              ? "Add Talk2Me to Home Screen"
+              : "Install Talk2Me on Your Phone"}
           </p>
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             {showIosHint ? (
@@ -111,13 +123,13 @@ export function InstallAppBanner() {
                 <strong>Add to Home Screen</strong>.
               </>
             ) : (
-              "Pin to your home screen for full-screen mobile & offline practice."
+              "Install the full-screen app or grab the Android APK for quick practice anytime."
             )}
           </p>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
         {deferredPrompt && (
           <button
             type="button"
@@ -126,8 +138,23 @@ export function InstallAppBanner() {
             className="gold-shimmer inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0B162C] px-4 py-2 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] disabled:opacity-60 dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
           >
             <Download className="h-3.5 w-3.5" />
-            Install
+            Install Web App
           </button>
+        )}
+        {isAndroid && (
+          <a
+            href={SUPPORT_CONFIG.androidApkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold shadow-xs transition ${
+              deferredPrompt
+                ? "border border-[#DEC994] bg-[#FBF6E8] text-[#7A5B1A] hover:bg-[#F5EBD0] dark:border-[#C9A962]/40 dark:bg-[#101B33] dark:text-[#E2CB92] dark:hover:bg-[#162544]"
+                : "gold-shimmer bg-[#0B162C] text-[#F6F3EC] hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            }`}
+          >
+            <Smartphone className="h-3.5 w-3.5" />
+            Download APK
+          </a>
         )}
         <button
           type="button"

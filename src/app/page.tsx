@@ -9,6 +9,7 @@ import {
   History,
   Info,
   Moon,
+  Smartphone,
   Sun,
   X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import {
 } from "@/lib/sample-feedback";
 import { resolveNativeLanguage } from "@/lib/languages";
 import { CONVERSATION_SCENARIOS, getScenarioByConfig } from "@/lib/scenarios";
+import { SUPPORT_CONFIG } from "@/lib/support";
 import type {
   AppView,
   FeedbackReport,
@@ -682,6 +684,15 @@ export default function HomePage() {
               <Heart className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
               Support the Creator
             </button>
+            <a
+              href={SUPPORT_CONFIG.androidApkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:text-[#8C6B23] hover:underline dark:hover:text-[#D8BE82]"
+            >
+              <Smartphone className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+              Android APK
+            </a>
             <button
               type="button"
               onClick={() => {

@@ -1,0 +1,20 @@
+{
+  "appId": "app.talk2me.mobile",
+  "appName": "Talk2Me",
+  "webDir": "www",
+  "backgroundColor": "#050914",
+  "server": {
+    "url": "https://talk2me-self.vercel.app",
+    "cleartext": false,
+    "androidScheme": "https",
+    "allowNavigation": [
+      "talk2me-self.vercel.app",
+      "*.vercel.app",
+      "markm-portfolio.vercel.app"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#050914",
+    "allowMixedContent": false
+  }
+}

@@ -1,0 +1,76 @@
+name: Build Talk2Me Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/build-android-apk.yml"
+      - "public/icon-512.png"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Capacitor dependencies
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+
+      - name: Add Android platform
+        working-directory: mobile
+        run: npx cap add android
+
+      - name: Configure Android permissions & icons
+        working-directory: mobile
+        run: node scripts/configure-android.mjs
+
+      - name: Sync Capacitor Android project
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Build installable APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare Talk2Me.apk
+        run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk Talk2Me.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Talk2Me-Android-APK
+          path: Talk2Me.apk
+          retention-days: 30
+
+      - name: Publish latest APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest Talk2Me.apk --clobber
+          else
+            gh release create android-latest Talk2Me.apk \
+              --title "Talk2Me Android App (Latest)" \
+              --notes "Installable Android APK for Talk2Me (connects securely to https://talk2me-self.vercel.app with zero API keys bundled inside the APK)." \
+              --latest
+          fi

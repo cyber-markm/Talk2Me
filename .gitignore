@@ -29,3 +29,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# mobile Capacitor generated files
+/mobile/node_modules/
+/mobile/android/
