@@ -138,7 +138,8 @@
             "very": "/audio/by-accent/au/drills/b-vs-v/very.wav",
             "vest": "/audio/by-accent/au/drills/b-vs-v/vest.wav",
             "vote": "/audio/by-accent/au/drills/b-vs-v/vote.wav"
-          }
+          },
+          "sentence": "/audio/by-accent/au/drills/b-vs-v/sentence.wav"
         },
         "p-vs-f": {
           "words": {
@@ -152,17 +153,298 @@
             "past": "/audio/by-accent/au/drills/p-vs-f/past.wav",
             "pat": "/audio/by-accent/au/drills/p-vs-f/pat.wav",
             "pin": "/audio/by-accent/au/drills/p-vs-f/pin.wav"
-          }
+          },
+          "sentence": "/audio/by-accent/au/drills/p-vs-f/sentence.wav"
+        },
+        "short-long-vowels": {
+          "words": {
+            "beat": "/audio/by-accent/au/drills/short-long-vowels/beat.wav",
+            "bit": "/audio/by-accent/au/drills/short-long-vowels/bit.wav",
+            "fool": "/audio/by-accent/au/drills/short-long-vowels/fool.wav",
+            "full": "/audio/by-accent/au/drills/short-long-vowels/full.wav",
+            "leave": "/audio/by-accent/au/drills/short-long-vowels/leave.wav",
+            "live": "/audio/by-accent/au/drills/short-long-vowels/live.wav",
+            "seat": "/audio/by-accent/au/drills/short-long-vowels/seat.wav",
+            "sheep": "/audio/by-accent/au/drills/short-long-vowels/sheep.wav",
+            "ship": "/audio/by-accent/au/drills/short-long-vowels/ship.wav",
+            "sit": "/audio/by-accent/au/drills/short-long-vowels/sit.wav"
+          },
+          "sentence": "/audio/by-accent/au/drills/short-long-vowels/sentence.wav"
         },
         "th-sounds": {
           "words": {
+            "breathe": "/audio/by-accent/au/drills/th-sounds/breathe.wav",
+            "breed": "/audio/by-accent/au/drills/th-sounds/breed.wav",
+            "day": "/audio/by-accent/au/drills/th-sounds/day.wav",
             "sink": "/audio/by-accent/au/drills/th-sounds/sink.wav",
+            "tank": "/audio/by-accent/au/drills/th-sounds/tank.wav",
             "thank": "/audio/by-accent/au/drills/th-sounds/thank.wav",
+            "they": "/audio/by-accent/au/drills/th-sounds/they.wav",
             "think": "/audio/by-accent/au/drills/th-sounds/think.wav",
             "three": "/audio/by-accent/au/drills/th-sounds/three.wav",
             "tree": "/audio/by-accent/au/drills/th-sounds/tree.wav"
-          }
+          },
+          "sentence": "/audio/by-accent/au/drills/th-sounds/sentence.wav"
+        },
+        "word-endings": {
+          "words": {
+            "ask": "/audio/by-accent/au/drills/word-endings/ask.wav",
+            "asked": "/audio/by-accent/au/drills/word-endings/asked.wav",
+            "cost": "/audio/by-accent/au/drills/word-endings/cost.wav",
+            "costs": "/audio/by-accent/au/drills/word-endings/costs.wav",
+            "guest": "/audio/by-accent/au/drills/word-endings/guest.wav",
+            "guests": "/audio/by-accent/au/drills/word-endings/guests.wav",
+            "help": "/audio/by-accent/au/drills/word-endings/help.wav",
+            "helped": "/audio/by-accent/au/drills/word-endings/helped.wav",
+            "work": "/audio/by-accent/au/drills/word-endings/work.wav",
+            "worked": "/audio/by-accent/au/drills/word-endings/worked.wav"
+          },
+          "sentence": "/audio/by-accent/au/drills/word-endings/sentence.wav"
         }
+      },
+      "upgrades": {
+        "avail-promo": "/audio/by-accent/au/upgrades/avail-promo.wav",
+        "can-i-ask-question": "/audio/by-accent/au/upgrades/can-i-ask-question.wav",
+        "coped-up": "/audio/by-accent/au/upgrades/coped-up.wav",
+        "do-the-needful": "/audio/by-accent/au/upgrades/do-the-needful.wav",
+        "fill-up-form": "/audio/by-accent/au/upgrades/fill-up-form.wav",
+        "for-a-while": "/audio/by-accent/au/upgrades/for-a-while.wav",
+        "graduated-last": "/audio/by-accent/au/upgrades/graduated-last.wav",
+        "handle-stress": "/audio/by-accent/au/upgrades/handle-stress.wav",
+        "mute-unmute": "/audio/by-accent/au/upgrades/mute-unmute.wav",
+        "no-more-questions": "/audio/by-accent/au/upgrades/no-more-questions.wav",
+        "note-on-that": "/audio/by-accent/au/upgrades/note-on-that.wav",
+        "open-close-lights": "/audio/by-accent/au/upgrades/open-close-lights.wav",
+        "repeat-again": "/audio/by-accent/au/upgrades/repeat-again.wav",
+        "revert-back": "/audio/by-accent/au/upgrades/revert-back.wav",
+        "same-concern": "/audio/by-accent/au/upgrades/same-concern.wav",
+        "story-ending": "/audio/by-accent/au/upgrades/story-ending.wav",
+        "take-dinner": "/audio/by-accent/au/upgrades/take-dinner.wav",
+        "where-do-you-stay": "/audio/by-accent/au/upgrades/where-do-you-stay.wav"
+      },
+      "shadowing": {
+        "csr-escalation": {
+          "0": "/audio/by-accent/au/shadowing/csr-escalation/line-0.wav",
+          "1": "/audio/by-accent/au/shadowing/csr-escalation/line-1.wav",
+          "2": "/audio/by-accent/au/shadowing/csr-escalation/line-2.wav",
+          "3": "/audio/by-accent/au/shadowing/csr-escalation/line-3.wav"
+        },
+        "interview-intro": {
+          "0": "/audio/by-accent/au/shadowing/interview-intro/line-0.wav",
+          "1": "/audio/by-accent/au/shadowing/interview-intro/line-1.wav",
+          "2": "/audio/by-accent/au/shadowing/interview-intro/line-2.wav",
+          "3": "/audio/by-accent/au/shadowing/interview-intro/line-3.wav"
+        },
+        "remote-standup": {
+          "0": "/audio/by-accent/au/shadowing/remote-standup/line-0.wav",
+          "1": "/audio/by-accent/au/shadowing/remote-standup/line-1.wav",
+          "2": "/audio/by-accent/au/shadowing/remote-standup/line-2.wav",
+          "3": "/audio/by-accent/au/shadowing/remote-standup/line-3.wav"
+        }
+      }
+    },
+    "ca": {
+      "drills": {
+        "b-vs-v": {
+          "words": {
+            "ban": "/audio/by-accent/ca/drills/b-vs-v/ban.wav",
+            "base": "/audio/by-accent/ca/drills/b-vs-v/base.wav",
+            "berry": "/audio/by-accent/ca/drills/b-vs-v/berry.wav",
+            "best": "/audio/by-accent/ca/drills/b-vs-v/best.wav",
+            "boat": "/audio/by-accent/ca/drills/b-vs-v/boat.wav",
+            "van": "/audio/by-accent/ca/drills/b-vs-v/van.wav",
+            "vase": "/audio/by-accent/ca/drills/b-vs-v/vase.wav",
+            "very": "/audio/by-accent/ca/drills/b-vs-v/very.wav",
+            "vest": "/audio/by-accent/ca/drills/b-vs-v/vest.wav",
+            "vote": "/audio/by-accent/ca/drills/b-vs-v/vote.wav"
+          },
+          "sentence": "/audio/by-accent/ca/drills/b-vs-v/sentence.wav"
+        },
+        "p-vs-f": {
+          "words": {
+            "coffee": "/audio/by-accent/ca/drills/p-vs-f/coffee.wav",
+            "copy": "/audio/by-accent/ca/drills/p-vs-f/copy.wav",
+            "cuff": "/audio/by-accent/ca/drills/p-vs-f/cuff.wav",
+            "cup": "/audio/by-accent/ca/drills/p-vs-f/cup.wav",
+            "fast": "/audio/by-accent/ca/drills/p-vs-f/fast.wav",
+            "fat": "/audio/by-accent/ca/drills/p-vs-f/fat.wav",
+            "fin": "/audio/by-accent/ca/drills/p-vs-f/fin.wav",
+            "past": "/audio/by-accent/ca/drills/p-vs-f/past.wav",
+            "pat": "/audio/by-accent/ca/drills/p-vs-f/pat.wav",
+            "pin": "/audio/by-accent/ca/drills/p-vs-f/pin.wav"
+          },
+          "sentence": "/audio/by-accent/ca/drills/p-vs-f/sentence.wav"
+        },
+        "short-long-vowels": {
+          "words": {
+            "beat": "/audio/by-accent/ca/drills/short-long-vowels/beat.wav",
+            "bit": "/audio/by-accent/ca/drills/short-long-vowels/bit.wav",
+            "fool": "/audio/by-accent/ca/drills/short-long-vowels/fool.wav",
+            "full": "/audio/by-accent/ca/drills/short-long-vowels/full.wav",
+            "leave": "/audio/by-accent/ca/drills/short-long-vowels/leave.wav",
+            "live": "/audio/by-accent/ca/drills/short-long-vowels/live.wav",
+            "seat": "/audio/by-accent/ca/drills/short-long-vowels/seat.wav",
+            "sheep": "/audio/by-accent/ca/drills/short-long-vowels/sheep.wav",
+            "ship": "/audio/by-accent/ca/drills/short-long-vowels/ship.wav",
+            "sit": "/audio/by-accent/ca/drills/short-long-vowels/sit.wav"
+          },
+          "sentence": "/audio/by-accent/ca/drills/short-long-vowels/sentence.wav"
+        },
+        "th-sounds": {
+          "words": {
+            "breathe": "/audio/by-accent/ca/drills/th-sounds/breathe.wav",
+            "breed": "/audio/by-accent/ca/drills/th-sounds/breed.wav",
+            "day": "/audio/by-accent/ca/drills/th-sounds/day.wav",
+            "sink": "/audio/by-accent/ca/drills/th-sounds/sink.wav",
+            "tank": "/audio/by-accent/ca/drills/th-sounds/tank.wav",
+            "thank": "/audio/by-accent/ca/drills/th-sounds/thank.wav",
+            "they": "/audio/by-accent/ca/drills/th-sounds/they.wav",
+            "think": "/audio/by-accent/ca/drills/th-sounds/think.wav",
+            "three": "/audio/by-accent/ca/drills/th-sounds/three.wav",
+            "tree": "/audio/by-accent/ca/drills/th-sounds/tree.wav"
+          },
+          "sentence": "/audio/by-accent/ca/drills/th-sounds/sentence.wav"
+        },
+        "word-endings": {
+          "words": {
+            "ask": "/audio/by-accent/ca/drills/word-endings/ask.wav",
+            "asked": "/audio/by-accent/ca/drills/word-endings/asked.wav",
+            "cost": "/audio/by-accent/ca/drills/word-endings/cost.wav",
+            "costs": "/audio/by-accent/ca/drills/word-endings/costs.wav",
+            "guest": "/audio/by-accent/ca/drills/word-endings/guest.wav",
+            "guests": "/audio/by-accent/ca/drills/word-endings/guests.wav",
+            "help": "/audio/by-accent/ca/drills/word-endings/help.wav",
+            "helped": "/audio/by-accent/ca/drills/word-endings/helped.wav",
+            "work": "/audio/by-accent/ca/drills/word-endings/work.wav",
+            "worked": "/audio/by-accent/ca/drills/word-endings/worked.wav"
+          },
+          "sentence": "/audio/by-accent/ca/drills/word-endings/sentence.wav"
+        }
+      },
+      "upgrades": {
+        "avail-promo": "/audio/by-accent/ca/upgrades/avail-promo.wav",
+        "can-i-ask-question": "/audio/by-accent/ca/upgrades/can-i-ask-question.wav",
+        "coped-up": "/audio/by-accent/ca/upgrades/coped-up.wav",
+        "do-the-needful": "/audio/by-accent/ca/upgrades/do-the-needful.wav",
+        "fill-up-form": "/audio/by-accent/ca/upgrades/fill-up-form.wav",
+        "for-a-while": "/audio/by-accent/ca/upgrades/for-a-while.wav",
+        "graduated-last": "/audio/by-accent/ca/upgrades/graduated-last.wav",
+        "handle-stress": "/audio/by-accent/ca/upgrades/handle-stress.wav",
+        "mute-unmute": "/audio/by-accent/ca/upgrades/mute-unmute.wav",
+        "no-more-questions": "/audio/by-accent/ca/upgrades/no-more-questions.wav",
+        "note-on-that": "/audio/by-accent/ca/upgrades/note-on-that.wav",
+        "open-close-lights": "/audio/by-accent/ca/upgrades/open-close-lights.wav",
+        "repeat-again": "/audio/by-accent/ca/upgrades/repeat-again.wav",
+        "revert-back": "/audio/by-accent/ca/upgrades/revert-back.wav",
+        "same-concern": "/audio/by-accent/ca/upgrades/same-concern.wav",
+        "story-ending": "/audio/by-accent/ca/upgrades/story-ending.wav",
+        "take-dinner": "/audio/by-accent/ca/upgrades/take-dinner.wav",
+        "where-do-you-stay": "/audio/by-accent/ca/upgrades/where-do-you-stay.wav"
+      },
+      "shadowing": {
+        "csr-escalation": {
+          "0": "/audio/by-accent/ca/shadowing/csr-escalation/line-0.wav",
+          "1": "/audio/by-accent/ca/shadowing/csr-escalation/line-1.wav",
+          "2": "/audio/by-accent/ca/shadowing/csr-escalation/line-2.wav",
+          "3": "/audio/by-accent/ca/shadowing/csr-escalation/line-3.wav"
+        },
+        "interview-intro": {
+          "0": "/audio/by-accent/ca/shadowing/interview-intro/line-0.wav",
+          "1": "/audio/by-accent/ca/shadowing/interview-intro/line-1.wav",
+          "2": "/audio/by-accent/ca/shadowing/interview-intro/line-2.wav",
+          "3": "/audio/by-accent/ca/shadowing/interview-intro/line-3.wav"
+        },
+        "remote-standup": {
+          "0": "/audio/by-accent/ca/shadowing/remote-standup/line-0.wav",
+          "1": "/audio/by-accent/ca/shadowing/remote-standup/line-1.wav",
+          "2": "/audio/by-accent/ca/shadowing/remote-standup/line-2.wav",
+          "3": "/audio/by-accent/ca/shadowing/remote-standup/line-3.wav"
+        }
+      }
+    },
+    "neutral": {
+      "drills": {
+        "b-vs-v": {
+          "words": {
+            "ban": "/audio/by-accent/neutral/drills/b-vs-v/ban.wav",
+            "base": "/audio/by-accent/neutral/drills/b-vs-v/base.wav",
+            "berry": "/audio/by-accent/neutral/drills/b-vs-v/berry.wav",
+            "best": "/audio/by-accent/neutral/drills/b-vs-v/best.wav",
+            "boat": "/audio/by-accent/neutral/drills/b-vs-v/boat.wav",
+            "van": "/audio/by-accent/neutral/drills/b-vs-v/van.wav",
+            "vase": "/audio/by-accent/neutral/drills/b-vs-v/vase.wav",
+            "very": "/audio/by-accent/neutral/drills/b-vs-v/very.wav",
+            "vest": "/audio/by-accent/neutral/drills/b-vs-v/vest.wav",
+            "vote": "/audio/by-accent/neutral/drills/b-vs-v/vote.wav"
+          },
+          "sentence": "/audio/by-accent/neutral/drills/b-vs-v/sentence.wav"
+        },
+        "p-vs-f": {
+          "words": {
+            "coffee": "/audio/by-accent/neutral/drills/p-vs-f/coffee.wav",
+            "copy": "/audio/by-accent/neutral/drills/p-vs-f/copy.wav",
+            "cuff": "/audio/by-accent/neutral/drills/p-vs-f/cuff.wav",
+            "cup": "/audio/by-accent/neutral/drills/p-vs-f/cup.wav",
+            "fast": "/audio/by-accent/neutral/drills/p-vs-f/fast.wav",
+            "fat": "/audio/by-accent/neutral/drills/p-vs-f/fat.wav",
+            "fin": "/audio/by-accent/neutral/drills/p-vs-f/fin.wav",
+            "past": "/audio/by-accent/neutral/drills/p-vs-f/past.wav",
+            "pat": "/audio/by-accent/neutral/drills/p-vs-f/pat.wav",
+            "pin": "/audio/by-accent/neutral/drills/p-vs-f/pin.wav"
+          },
+          "sentence": "/audio/by-accent/neutral/drills/p-vs-f/sentence.wav"
+        },
+        "short-long-vowels": {
+          "words": {
+            "beat": "/audio/by-accent/neutral/drills/short-long-vowels/beat.wav",
+            "bit": "/audio/by-accent/neutral/drills/short-long-vowels/bit.wav",
+            "fool": "/audio/by-accent/neutral/drills/short-long-vowels/fool.wav",
+            "full": "/audio/by-accent/neutral/drills/short-long-vowels/full.wav",
+            "leave": "/audio/by-accent/neutral/drills/short-long-vowels/leave.wav",
+            "live": "/audio/by-accent/neutral/drills/short-long-vowels/live.wav",
+            "seat": "/audio/by-accent/neutral/drills/short-long-vowels/seat.wav",
+            "sheep": "/audio/by-accent/neutral/drills/short-long-vowels/sheep.wav",
+            "ship": "/audio/by-accent/neutral/drills/short-long-vowels/ship.wav",
+            "sit": "/audio/by-accent/neutral/drills/short-long-vowels/sit.wav"
+          },
+          "sentence": "/audio/by-accent/neutral/drills/short-long-vowels/sentence.wav"
+        },
+        "th-sounds": {
+          "words": {
+            "breathe": "/audio/by-accent/neutral/drills/th-sounds/breathe.wav",
+            "breed": "/audio/by-accent/neutral/drills/th-sounds/breed.wav",
+            "day": "/audio/by-accent/neutral/drills/th-sounds/day.wav",
+            "sink": "/audio/by-accent/neutral/drills/th-sounds/sink.wav",
+            "tank": "/audio/by-accent/neutral/drills/th-sounds/tank.wav",
+            "thank": "/audio/by-accent/neutral/drills/th-sounds/thank.wav",
+            "they": "/audio/by-accent/neutral/drills/th-sounds/they.wav",
+            "think": "/audio/by-accent/neutral/drills/th-sounds/think.wav",
+            "three": "/audio/by-accent/neutral/drills/th-sounds/three.wav",
+            "tree": "/audio/by-accent/neutral/drills/th-sounds/tree.wav"
+          },
+          "sentence": "/audio/by-accent/neutral/drills/th-sounds/sentence.wav"
+        },
+        "word-endings": {
+          "words": {
+            "ask": "/audio/by-accent/neutral/drills/word-endings/ask.wav",
+            "asked": "/audio/by-accent/neutral/drills/word-endings/asked.wav",
+            "cost": "/audio/by-accent/neutral/drills/word-endings/cost.wav",
+            "costs": "/audio/by-accent/neutral/drills/word-endings/costs.wav",
+            "guest": "/audio/by-accent/neutral/drills/word-endings/guest.wav",
+            "guests": "/audio/by-accent/neutral/drills/word-endings/guests.wav",
+            "help": "/audio/by-accent/neutral/drills/word-endings/help.wav",
+            "helped": "/audio/by-accent/neutral/drills/word-endings/helped.wav",
+            "work": "/audio/by-accent/neutral/drills/word-endings/work.wav",
+            "worked": "/audio/by-accent/neutral/drills/word-endings/worked.wav"
+          },
+          "sentence": "/audio/by-accent/neutral/drills/word-endings/sentence.wav"
+        }
+      },
+      "upgrades": {
+        "fill-up-form": "/audio/by-accent/neutral/upgrades/fill-up-form.wav",
+        "for-a-while": "/audio/by-accent/neutral/upgrades/for-a-while.wav",
+        "revert-back": "/audio/by-accent/neutral/upgrades/revert-back.wav",
+        "same-concern": "/audio/by-accent/neutral/upgrades/same-concern.wav"
       }
     },
     "uk": {
