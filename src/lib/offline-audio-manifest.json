@@ -124,6 +124,47 @@
     }
   },
   "byAccent": {
+    "au": {
+      "drills": {
+        "b-vs-v": {
+          "words": {
+            "ban": "/audio/by-accent/au/drills/b-vs-v/ban.wav",
+            "base": "/audio/by-accent/au/drills/b-vs-v/base.wav",
+            "berry": "/audio/by-accent/au/drills/b-vs-v/berry.wav",
+            "best": "/audio/by-accent/au/drills/b-vs-v/best.wav",
+            "boat": "/audio/by-accent/au/drills/b-vs-v/boat.wav",
+            "van": "/audio/by-accent/au/drills/b-vs-v/van.wav",
+            "vase": "/audio/by-accent/au/drills/b-vs-v/vase.wav",
+            "very": "/audio/by-accent/au/drills/b-vs-v/very.wav",
+            "vest": "/audio/by-accent/au/drills/b-vs-v/vest.wav",
+            "vote": "/audio/by-accent/au/drills/b-vs-v/vote.wav"
+          }
+        },
+        "p-vs-f": {
+          "words": {
+            "coffee": "/audio/by-accent/au/drills/p-vs-f/coffee.wav",
+            "copy": "/audio/by-accent/au/drills/p-vs-f/copy.wav",
+            "cuff": "/audio/by-accent/au/drills/p-vs-f/cuff.wav",
+            "cup": "/audio/by-accent/au/drills/p-vs-f/cup.wav",
+            "fast": "/audio/by-accent/au/drills/p-vs-f/fast.wav",
+            "fat": "/audio/by-accent/au/drills/p-vs-f/fat.wav",
+            "fin": "/audio/by-accent/au/drills/p-vs-f/fin.wav",
+            "past": "/audio/by-accent/au/drills/p-vs-f/past.wav",
+            "pat": "/audio/by-accent/au/drills/p-vs-f/pat.wav",
+            "pin": "/audio/by-accent/au/drills/p-vs-f/pin.wav"
+          }
+        },
+        "th-sounds": {
+          "words": {
+            "sink": "/audio/by-accent/au/drills/th-sounds/sink.wav",
+            "thank": "/audio/by-accent/au/drills/th-sounds/thank.wav",
+            "think": "/audio/by-accent/au/drills/th-sounds/think.wav",
+            "three": "/audio/by-accent/au/drills/th-sounds/three.wav",
+            "tree": "/audio/by-accent/au/drills/th-sounds/tree.wav"
+          }
+        }
+      }
+    },
     "uk": {
       "drills": {
         "b-vs-v": {
@@ -228,6 +269,12 @@
           "1": "/audio/by-accent/uk/shadowing/interview-intro/line-1.wav",
           "2": "/audio/by-accent/uk/shadowing/interview-intro/line-2.wav",
           "3": "/audio/by-accent/uk/shadowing/interview-intro/line-3.wav"
+        },
+        "remote-standup": {
+          "0": "/audio/by-accent/uk/shadowing/remote-standup/line-0.wav",
+          "1": "/audio/by-accent/uk/shadowing/remote-standup/line-1.wav",
+          "2": "/audio/by-accent/uk/shadowing/remote-standup/line-2.wav",
+          "3": "/audio/by-accent/uk/shadowing/remote-standup/line-3.wav"
         }
       }
     }
