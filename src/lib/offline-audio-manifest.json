@@ -441,10 +441,44 @@
         }
       },
       "upgrades": {
+        "avail-promo": "/audio/by-accent/neutral/upgrades/avail-promo.wav",
+        "can-i-ask-question": "/audio/by-accent/neutral/upgrades/can-i-ask-question.wav",
+        "coped-up": "/audio/by-accent/neutral/upgrades/coped-up.wav",
+        "do-the-needful": "/audio/by-accent/neutral/upgrades/do-the-needful.wav",
         "fill-up-form": "/audio/by-accent/neutral/upgrades/fill-up-form.wav",
         "for-a-while": "/audio/by-accent/neutral/upgrades/for-a-while.wav",
+        "graduated-last": "/audio/by-accent/neutral/upgrades/graduated-last.wav",
+        "handle-stress": "/audio/by-accent/neutral/upgrades/handle-stress.wav",
+        "mute-unmute": "/audio/by-accent/neutral/upgrades/mute-unmute.wav",
+        "no-more-questions": "/audio/by-accent/neutral/upgrades/no-more-questions.wav",
+        "note-on-that": "/audio/by-accent/neutral/upgrades/note-on-that.wav",
+        "open-close-lights": "/audio/by-accent/neutral/upgrades/open-close-lights.wav",
+        "repeat-again": "/audio/by-accent/neutral/upgrades/repeat-again.wav",
         "revert-back": "/audio/by-accent/neutral/upgrades/revert-back.wav",
-        "same-concern": "/audio/by-accent/neutral/upgrades/same-concern.wav"
+        "same-concern": "/audio/by-accent/neutral/upgrades/same-concern.wav",
+        "story-ending": "/audio/by-accent/neutral/upgrades/story-ending.wav",
+        "take-dinner": "/audio/by-accent/neutral/upgrades/take-dinner.wav",
+        "where-do-you-stay": "/audio/by-accent/neutral/upgrades/where-do-you-stay.wav"
+      },
+      "shadowing": {
+        "csr-escalation": {
+          "0": "/audio/by-accent/neutral/shadowing/csr-escalation/line-0.wav",
+          "1": "/audio/by-accent/neutral/shadowing/csr-escalation/line-1.wav",
+          "2": "/audio/by-accent/neutral/shadowing/csr-escalation/line-2.wav",
+          "3": "/audio/by-accent/neutral/shadowing/csr-escalation/line-3.wav"
+        },
+        "interview-intro": {
+          "0": "/audio/by-accent/neutral/shadowing/interview-intro/line-0.wav",
+          "1": "/audio/by-accent/neutral/shadowing/interview-intro/line-1.wav",
+          "2": "/audio/by-accent/neutral/shadowing/interview-intro/line-2.wav",
+          "3": "/audio/by-accent/neutral/shadowing/interview-intro/line-3.wav"
+        },
+        "remote-standup": {
+          "0": "/audio/by-accent/neutral/shadowing/remote-standup/line-0.wav",
+          "1": "/audio/by-accent/neutral/shadowing/remote-standup/line-1.wav",
+          "2": "/audio/by-accent/neutral/shadowing/remote-standup/line-2.wav",
+          "3": "/audio/by-accent/neutral/shadowing/remote-standup/line-3.wav"
+        }
       }
     },
     "uk": {
@@ -557,6 +591,16 @@
           "1": "/audio/by-accent/uk/shadowing/remote-standup/line-1.wav",
           "2": "/audio/by-accent/uk/shadowing/remote-standup/line-2.wav",
           "3": "/audio/by-accent/uk/shadowing/remote-standup/line-3.wav"
+        }
+      }
+    },
+    "us": {
+      "shadowing": {
+        "csr-escalation": {
+          "0": "/audio/by-accent/us/shadowing/csr-escalation/line-0.wav",
+          "1": "/audio/by-accent/us/shadowing/csr-escalation/line-1.wav",
+          "2": "/audio/by-accent/us/shadowing/csr-escalation/line-2.wav",
+          "3": "/audio/by-accent/us/shadowing/csr-escalation/line-3.wav"
         }
       }
     }
