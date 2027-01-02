@@ -1293,7 +1293,7 @@ export default function HomePage() {
         />
       )}
 
-      {/* Buy Me a Coffee Support Modal */}
+      {/* Support the Creator Modal */}
       {showSupportModal && (
         <SupportModal onClose={() => setShowSupportModal(false)} />
       )}

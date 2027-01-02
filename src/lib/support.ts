@@ -1,5 +1,6 @@
 export const DEFAULT_CREATOR_URL = "https://markm-portfolio.vercel.app/";
 export const DEFAULT_APK_URL = "/Talk2Me.apk";
+export const DEFAULT_QR_URL = "/creator-qr.jpg";
 
 function readSafeUrl(raw: string | undefined, fallback: string): string {
   const trimmed = raw?.trim() ?? "";
@@ -24,6 +25,5 @@ export const SUPPORT_CONFIG = {
   androidApkUrl: readSafeUrl(process.env.NEXT_PUBLIC_APK_URL, DEFAULT_APK_URL),
   creatorName:
     process.env.NEXT_PUBLIC_CREATOR_NAME?.trim() || "Mark Marvin Noynay",
-  gcashName: process.env.NEXT_PUBLIC_GCASH_NAME?.trim() || null,
-  gcashNumber: process.env.NEXT_PUBLIC_GCASH_NUMBER?.trim() || null,
+  creatorQrUrl: DEFAULT_QR_URL,
 };

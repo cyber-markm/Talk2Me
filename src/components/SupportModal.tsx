@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Heart, Share2, X } from "lucide-react";
+import { Check, ExternalLink, Heart, Share2, X } from "lucide-react";
 import { shareTalk2MeApp } from "@/lib/share-app";
 import { SUPPORT_CONFIG } from "@/lib/support";
 
@@ -10,7 +10,6 @@ interface SupportModalProps {
 }
 
 export function SupportModal({ onClose }: SupportModalProps) {
-  const [copied, setCopied] = useState(false);
   const [shareState, setShareState] = useState<null | "shared" | "copied">(null);
 
   const handleShareApp = async () => {
@@ -18,17 +17,6 @@ export function SupportModal({ onClose }: SupportModalProps) {
     if (result === "shared" || result === "copied") {
       setShareState(result);
       window.setTimeout(() => setShareState(null), 2200);
-    }
-  };
-
-  const handleCopyGcash = async () => {
-    if (!SUPPORT_CONFIG.gcashNumber) return;
-    try {
-      await navigator.clipboard.writeText(SUPPORT_CONFIG.gcashNumber);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // ignore clipboard errors
     }
   };
 
@@ -42,7 +30,7 @@ export function SupportModal({ onClose }: SupportModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050914]/55 p-4 backdrop-blur-sm dark:bg-black/75">
-      <div className="glass-card animate-modal-in w-full max-w-md space-y-5 rounded-3xl p-6 sm:p-7">
+      <div className="glass-card animate-modal-in max-h-[90dvh] w-full max-w-md space-y-5 overflow-y-auto overscroll-contain rounded-3xl p-6 sm:p-7">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/12 dark:text-[#E2CB92] dark:ring-[#C9A962]/25">
@@ -56,7 +44,7 @@ export function SupportModal({ onClose }: SupportModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
+            className="shrink-0 rounded-xl p-1.5 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
             aria-label="Close support modal"
           >
             <X className="h-5 w-5" />
@@ -106,44 +94,20 @@ export function SupportModal({ onClose }: SupportModalProps) {
           </button>
         </div>
 
-        {/* Optional GCash Card */}
-        {SUPPORT_CONFIG.gcashNumber && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#DEC994] bg-[#FBF6E8] p-4 dark:border-[#C9A962]/30 dark:bg-[#101B33]">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
-                Or via GCash
-              </p>
-              {SUPPORT_CONFIG.gcashName && (
-                <p className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  {SUPPORT_CONFIG.gcashName}
-                </p>
-              )}
-              <p className="font-mono text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-                {SUPPORT_CONFIG.gcashNumber}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleCopyGcash}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E2DCD0] bg-white px-3 py-2 text-xs font-bold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#C9A962]/40 dark:bg-[#080F1E] dark:text-[#D8BE82]"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  Copied!
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Copy
-                </>
-              )}
-            </button>
-          </div>
-        )}
+        {/* Optional QR Card */}
+        <div className="space-y-2.5 rounded-2xl border border-[#DEC994] bg-[#FBF6E8] p-4 text-center dark:border-[#C9A962]/30 dark:bg-[#101B33]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+            Optional — scan QR to support the creator
+          </p>
+          <img
+            src={SUPPORT_CONFIG.creatorQrUrl}
+            alt="Support the creator QR code"
+            className="mx-auto w-48 rounded-2xl border border-[#E6E0D3] object-contain shadow-xs dark:border-[#1E2B45] sm:w-52"
+          />
+        </div>
 
         <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-500 dark:text-slate-400">
-          <Heart className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
+          <Heart className="h-3.5 w-3.5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
           Thank you for practicing with Talk2Me — every visit and message means
           a lot.
         </p>

@@ -48,7 +48,7 @@ Built with **Next.js 16**, **TypeScript**, **Tailwind CSS v4**, and the **Google
    - `GEMINI_API_KEY` *(required)*
    - `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` *(optional — persistent rate limits)*
    - `FEEDBACK_WEBHOOK_URL` *(optional — HTTPS Discord/Slack/Formspree webhook for user feedback)*
-   - `NEXT_PUBLIC_CREATOR_URL`, `NEXT_PUBLIC_CREATOR_NAME`, `NEXT_PUBLIC_GCASH_NAME`, `NEXT_PUBLIC_GCASH_NUMBER` *(optional)*
+   - `NEXT_PUBLIC_CREATOR_URL`, `NEXT_PUBLIC_CREATOR_NAME` *(optional)*
 4. Click **Deploy**. HTTPS is enabled automatically so microphone & camera work on Android and iPhone.
 
 ## Android APK Packaging
