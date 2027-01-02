@@ -283,8 +283,8 @@ export function HistoryList({
     <div className="fixed inset-0 z-50 flex justify-end bg-[#050914]/50 backdrop-blur-[2px] dark:bg-black/70">
       <div className="flex h-full w-full max-w-md flex-col border-l border-[#E6E0D3] bg-[#F6F3EC] shadow-xl dark:border-[#1A2640] dark:bg-[#050914]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#E6E0D3] bg-[#FCFBF8] px-5 py-4 dark:border-[#1A2640] dark:bg-[#080F1E]">
-          <div>
+        <div className="safe-pt flex items-center justify-between gap-2 border-b border-[#E6E0D3] bg-[#FCFBF8] px-5 py-4 dark:border-[#1A2640] dark:bg-[#080F1E]">
+          <div className="min-w-0">
             <h2 className="text-base font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
               My Progress &amp; History
             </h2>
@@ -295,7 +295,7 @@ export function HistoryList({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-2 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
+            className="shrink-0 rounded-xl p-2 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
             aria-label="Close progress drawer"
           >
             <X className="h-5 w-5" />
@@ -319,46 +319,54 @@ export function HistoryList({
             <button
               type="button"
               onClick={() => setTab("sessions")}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-bold tabular-nums transition ${
                 tab === "sessions"
                   ? "bg-white text-[#0B1324] shadow-xs dark:bg-[#162544] dark:text-[#F4F2EC]"
                   : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400 dark:hover:text-[#F4F2EC]"
               }`}
             >
-              Sessions ({sessions.length})
+              Sessions ({new Intl.NumberFormat().format(sessions.length)})
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-3 overflow-y-auto bg-[#F6F3EC] p-4 dark:bg-[#050914]">
+        <div
+          className={`flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#F6F3EC] p-4 dark:bg-[#050914] ${
+            tab === "sessions" && sessions.length > 0 ? "" : "safe-pb"
+          }`}
+        >
           {tab === "progress" ? (
             <>
               {/* Speaker Level & XP Progress */}
               <div className="glass-card space-y-2.5 rounded-2xl p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#0B162C] text-xs font-extrabold text-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17]">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0B162C] text-xs font-extrabold tabular-nums text-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17]">
                       L{xpData.level}
                     </span>
-                    <div>
-                      <p className="text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
                         {xpData.rankTitle}
                       </p>
-                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        {xpData.totalXp} XP total
+                      <p className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                        {new Intl.NumberFormat().format(xpData.totalXp)} XP total
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-bold text-[#8C6B23] dark:text-[#D8BE82]">
-                    {Math.max(0, xpData.nextLevelXp - xpData.totalXp)} XP to Lv.{" "}
-                    {xpData.level + 1}
+                  <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#8C6B23] dark:text-[#D8BE82]">
+                    {new Intl.NumberFormat().format(
+                      Math.max(0, xpData.nextLevelXp - xpData.totalXp)
+                    )}{" "}
+                    XP to Lv. {xpData.level + 1}
                   </span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#EAE5D9] dark:bg-[#16233E]">
                   <div
-                    className="h-full rounded-full bg-[#C29F52] transition-all duration-500 dark:bg-[#D8BE82]"
-                    style={{ width: `${levelInfo.progressPct}%` }}
+                    className="h-full w-full origin-left rounded-full bg-[#C29F52] transition-transform duration-300 ease-out dark:bg-[#D8BE82]"
+                    style={{
+                      transform: `scaleX(${Math.max(0, Math.min(1, levelInfo.progressPct / 100))})`,
+                    }}
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-bold">
@@ -405,7 +413,7 @@ export function HistoryList({
                   {last7Days.map((day) => (
                     <div key={day.key} className="flex flex-col items-center gap-1.5">
                       <div
-                        className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold ${
+                        className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold sm:h-8 sm:w-8 ${
                           day.active
                             ? "border-emerald-400 bg-emerald-500 text-white"
                             : day.isToday
@@ -424,24 +432,24 @@ export function HistoryList({
 
                 <div className="grid grid-cols-3 gap-2 border-t border-[#E6E0D3] pt-3 dark:border-[#1A2640]">
                   <div className="rounded-xl bg-[#F9F7F2] p-2.5 text-center dark:bg-[#080F1E]">
-                    <p className="text-lg font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-                      {streak.currentStreak}
+                    <p className="text-lg font-extrabold tabular-nums text-[#0B1324] dark:text-[#F4F2EC]">
+                      {new Intl.NumberFormat().format(streak.currentStreak)}
                     </p>
                     <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                       Current Streak
                     </p>
                   </div>
                   <div className="rounded-xl bg-[#F9F7F2] p-2.5 text-center dark:bg-[#080F1E]">
-                    <p className="text-lg font-extrabold text-[#8C6B23] dark:text-[#D8BE82]">
-                      {streak.bestStreak}
+                    <p className="text-lg font-extrabold tabular-nums text-[#8C6B23] dark:text-[#D8BE82]">
+                      {new Intl.NumberFormat().format(streak.bestStreak)}
                     </p>
                     <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                       Best Streak
                     </p>
                   </div>
                   <div className="rounded-xl bg-[#F9F7F2] p-2.5 text-center dark:bg-[#080F1E]">
-                    <p className="text-lg font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-                      {streak.totalSessions}
+                    <p className="text-lg font-extrabold tabular-nums text-[#0B1324] dark:text-[#F4F2EC]">
+                      {new Intl.NumberFormat().format(streak.totalSessions)}
                     </p>
                     <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                       Sessions
@@ -475,7 +483,7 @@ export function HistoryList({
                     viewBox="0 0 260 56"
                     className="h-16 w-full overflow-visible rounded-xl bg-[#F9F7F2] p-1 dark:bg-[#080F1E]"
                     role="img"
-                    aria-label={`Score trend across ${scored.length} sessions`}
+                    aria-label={`Score trend across ${scored.length} ${scored.length === 1 ? "session" : "sessions"}`}
                   >
                     <line
                       x1="8"
@@ -659,19 +667,26 @@ export function HistoryList({
                           : accent.shortLabel}
                       </span>
                     </div>
-                    <p className="truncate text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
+                    <p
+                      title={
+                        isTeleprompter
+                          ? session.teleprompterMeta?.roleTitle
+                          : scenario.title
+                      }
+                      className="truncate text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]"
+                    >
                       {isTeleprompter
                         ? session.teleprompterMeta?.roleTitle
                         : scenario.title}
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                       {formatDate(session.createdAt)} ·{" "}
                       {Math.floor(session.durationSeconds / 60)}m{" "}
                       {session.durationSeconds % 60}s
                     </p>
                   </div>
                   {typeof score === "number" && (
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#C29F52] bg-[#FBF6E8] text-sm font-extrabold text-[#6B5016] dark:border-[#C9A962]/65 dark:bg-[#101B33] dark:text-[#E2CB92]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#C29F52] bg-[#FBF6E8] text-sm font-extrabold tabular-nums text-[#6B5016] dark:border-[#C9A962]/65 dark:bg-[#101B33] dark:text-[#E2CB92]">
                       {score}
                     </div>
                   )}
@@ -682,7 +697,7 @@ export function HistoryList({
         </div>
 
         {tab === "sessions" && sessions.length > 0 && (
-          <div className="border-t border-[#E6E0D3] bg-[#FCFBF8] p-4 dark:border-[#1A2640] dark:bg-[#080F1E]">
+          <div className="safe-pb border-t border-[#E6E0D3] bg-[#FCFBF8] p-4 dark:border-[#1A2640] dark:bg-[#080F1E]">
             <button
               type="button"
               onClick={onClearAll}

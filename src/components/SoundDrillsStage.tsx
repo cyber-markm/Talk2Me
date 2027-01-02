@@ -1023,8 +1023,10 @@ export function SoundDrillsStage({
                 <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
                 <div className="h-2 w-20 overflow-hidden rounded-full bg-[#E6E0D3] dark:bg-[#1E2B45]">
                   <div
-                    className="h-full rounded-full bg-emerald-500 transition-all duration-75"
-                    style={{ width: `${Math.max(10, micLevel * 100)}%` }}
+                    className="h-full w-full origin-left rounded-full bg-emerald-500 transition-transform duration-75 ease-out"
+                    style={{
+                      transform: `scaleX(${Math.max(0.1, Math.min(1, micLevel))})`,
+                    }}
                   />
                 </div>
               </div>

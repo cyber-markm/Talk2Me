@@ -2,7 +2,7 @@ import { AudioLines } from "lucide-react";
 
 export default function Loading() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F3EC] px-6 text-[#0B1324] dark:bg-[#050914] dark:text-[#F4F2EC]">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#F6F3EC] px-6 text-[#0B1324] dark:bg-[#050914] dark:text-[#F4F2EC]">
       <div className="flex flex-col items-center gap-4 text-center">
         <div className="animate-gentle-pulse flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0B162C] text-[#D8BE82] shadow-lg ring-2 ring-[#C9A962]/45 dark:bg-[#121F3B]">
           <AudioLines className="h-8 w-8" />

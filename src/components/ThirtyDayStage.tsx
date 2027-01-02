@@ -125,7 +125,7 @@ export function ThirtyDayStage({
               <CalendarDays className="h-3.5 w-3.5" />
               30 Days to Better English
             </div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+            <h1 className="text-2xl font-extrabold tracking-tight tabular-nums text-[#0B1324] dark:text-[#F4F2EC]">
               {doneCount === 30
                 ? "You finished all 30 days!"
                 : `${doneCount} / 30 Days Complete`}
@@ -136,7 +136,7 @@ export function ThirtyDayStage({
             </p>
           </div>
           <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 border-[#C29F52] bg-[#FBF6E8] text-center dark:border-[#C9A962]/60 dark:bg-[#101B33]">
-            <span className="text-lg font-extrabold leading-none text-[#7A5B1A] dark:text-[#E2CB92]">
+            <span className="text-lg font-extrabold leading-none tabular-nums text-[#7A5B1A] dark:text-[#E2CB92]">
               {pct}%
             </span>
             <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -148,13 +148,15 @@ export function ThirtyDayStage({
         {/* Progress Bar */}
         <div className="h-3.5 w-full overflow-hidden rounded-full border border-[#E6E0D3] bg-[#F2EFE7] dark:border-[#1E2B45] dark:bg-[#080F1E]">
           <div
-            className="h-full rounded-full bg-[#C29F52] transition-all duration-500 dark:bg-[#D8BE82]"
-            style={{ width: `${Math.max(doneCount > 0 ? 4 : 0, pct)}%` }}
+            className="h-full w-full origin-left rounded-full bg-[#C29F52] transition-transform duration-300 ease-out dark:bg-[#D8BE82]"
+            style={{
+              transform: `scaleX(${Math.max(doneCount > 0 ? 0.04 : 0, Math.min(1, pct / 100))})`,
+            }}
           />
         </div>
 
         {/* 4 Milestone Chips */}
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {MILESTONE_DAYS.map((m) => {
             const reached = completedSet.has(m.day);
             return (

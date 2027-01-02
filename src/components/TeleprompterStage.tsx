@@ -1065,7 +1065,7 @@ export function TeleprompterStage({
         <section className="glass-card space-y-3 rounded-2xl p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Paste or edit your own script ({wordCount} words)
+              Paste or edit your own script ({wordCount} {wordCount === 1 ? "word" : "words"})
             </label>
             <div className="flex gap-2">
               <input
@@ -1155,11 +1155,11 @@ export function TeleprompterStage({
               {badgeLabel}
             </span>
 
-            <span className="font-mono text-xs font-semibold">
+            <span className="font-mono text-xs font-semibold tabular-nums">
               {formatTime(elapsedSeconds)}
             </span>
             <span className="hidden text-xs opacity-75 sm:inline">
-              {wordCount} words · {speedLabel(wpm)}
+              {wordCount} {wordCount === 1 ? "word" : "words"} · {speedLabel(wpm)}
             </span>
           </div>
 
@@ -1170,8 +1170,10 @@ export function TeleprompterStage({
                 <Mic className="h-3.5 w-3.5 text-emerald-400" />
                 <div className="h-2 w-14 overflow-hidden rounded-full bg-slate-700">
                   <div
-                    className="h-full rounded-full bg-emerald-400 transition-all duration-75"
-                    style={{ width: `${Math.max(8, micLevel * 100)}%` }}
+                    className="h-full w-full origin-left rounded-full bg-emerald-400 transition-transform duration-75 ease-out"
+                    style={{
+                      transform: `scaleX(${Math.max(0.08, Math.min(1, micLevel))})`,
+                    }}
                   />
                 </div>
               </div>

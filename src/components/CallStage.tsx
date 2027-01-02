@@ -113,7 +113,7 @@ export function CallStage({
                 : "Your turn — go ahead and speak";
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-5.5rem)] w-full max-w-3xl flex-col justify-between gap-4 pb-6">
+    <div className="mx-auto flex min-h-[calc(100dvh-5.5rem)] w-full max-w-3xl flex-col justify-between gap-4 pb-6">
       {/* Top call bar */}
       <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <div className="min-w-0">
@@ -130,7 +130,7 @@ export function CallStage({
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E0D3] bg-[#F9F7F2] px-3 py-1 font-mono text-xs font-bold text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC]">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E6E0D3] bg-[#F9F7F2] px-3 py-1 font-mono text-xs font-bold tabular-nums text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-[#F4F2EC]">
           <span
             className={`h-2 w-2 rounded-full ${
               status === "connected"
@@ -234,7 +234,7 @@ export function CallStage({
                 Tap Captions below to hide text
               </span>
             </div>
-            <div className="max-h-52 space-y-2.5 overflow-y-auto pr-1 sm:max-h-60">
+            <div className="max-h-52 space-y-2.5 overflow-y-auto overscroll-contain pr-1 sm:max-h-60">
               {transcript.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                   {isConnecting
@@ -253,7 +253,7 @@ export function CallStage({
                       {entry.source === "user" ? "You" : accent.shortLabel}
                     </span>
                     <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed [overflow-wrap:anywhere] ${
                         entry.source === "user"
                           ? "bg-[#0B162C] text-[#F6F3EC] dark:border dark:border-[#C9A962]/45 dark:bg-[#14223E] dark:text-[#F4F2EC]"
                           : "border border-[#E6E0D3] bg-white text-[#0B1324] dark:border-[#1E2B45] dark:bg-[#0E172B] dark:text-[#F4F2EC]"
@@ -314,12 +314,12 @@ export function CallStage({
           </button>
         </div>
 
-        <div className="glass-bar safe-pb flex items-center justify-center gap-3 rounded-2xl border border-[#E2DCD0] p-3 dark:border-[#1E2B45] sm:gap-4">
+        <div className="glass-bar safe-pb flex items-center justify-center gap-2 rounded-2xl border border-[#E2DCD0] p-3 dark:border-[#1E2B45] sm:gap-4">
           <button
             type="button"
             onClick={onToggleMute}
             disabled={isConnecting || status === "ending"}
-            className={`flex h-14 w-16 flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition ${
+            className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition sm:w-16 ${
               isMuted
                 ? "border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-200"
                 : "border-[#E6E0D3] bg-[#F9F7F2] text-[#0B1324] hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:bg-[#121D35]"
@@ -337,7 +337,7 @@ export function CallStage({
           <button
             type="button"
             onClick={() => setShowCaptions((prev) => !prev)}
-            className={`flex h-14 w-16 flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition ${
+            className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border text-[10px] font-bold transition sm:w-16 ${
               showCaptions
                 ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962]/60 dark:bg-[#14223E] dark:text-[#E2CB92]"
                 : "border-[#E6E0D3] bg-[#F9F7F2] text-slate-600 hover:bg-[#F1ECE0] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:bg-[#121D35]"
@@ -356,10 +356,10 @@ export function CallStage({
             type="button"
             onClick={onEndCall}
             disabled={status === "ending"}
-            className="inline-flex h-14 flex-1 max-w-xs items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-sm font-bold text-white shadow-xs transition hover:bg-rose-700 active:scale-[0.98] disabled:opacity-60"
+            className="inline-flex h-14 min-w-0 max-w-xs flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-rose-600 px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 active:scale-[0.98] disabled:opacity-60 sm:gap-2 sm:px-5 sm:text-sm"
           >
-            <PhoneOff className="h-4 w-4" />
-            End & See Feedback
+            <PhoneOff className="h-4 w-4 shrink-0" />
+            <span className="truncate">End & See Feedback</span>
           </button>
         </div>
       </div>

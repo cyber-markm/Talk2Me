@@ -386,7 +386,7 @@ export function FeedbackCard({
           <div className="glass-card flex flex-col items-center gap-5 rounded-3xl p-6 sm:flex-row sm:p-7">
             <div className="flex h-28 w-28 shrink-0 flex-col items-center justify-center rounded-full border-4 border-[#C29F52] bg-[#FBF6E8]/60 dark:border-[#C9A962] dark:bg-[#101B33]">
               <span
-                className={`text-3xl font-extrabold ${scoreColor(feedback.overallScore)}`}
+                className={`text-3xl font-extrabold tabular-nums ${scoreColor(feedback.overallScore)}`}
               >
                 {feedback.overallScore}
               </span>
@@ -432,15 +432,15 @@ export function FeedbackCard({
                   <span className="text-sm font-bold text-[#0B1324] dark:text-[#F4F2EC]">
                     {label}
                   </span>
-                  <span className={`text-sm font-bold ${scoreColor(data.score)}`}>
+                  <span className={`text-sm font-bold tabular-nums ${scoreColor(data.score)}`}>
                     {data.score}
                   </span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#EAE5D9] dark:bg-[#16233E]">
                   <div
-                    className={`h-full rounded-full transition-all ${barColor(data.score)}`}
+                    className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-out ${barColor(data.score)}`}
                     style={{
-                      width: `${Math.max(4, Math.min(100, data.score))}%`,
+                      transform: `scaleX(${Math.max(0.04, Math.min(1, data.score / 100))})`,
                     }}
                   />
                 </div>
@@ -465,7 +465,7 @@ export function FeedbackCard({
                     className="flex items-start gap-2.5 text-sm text-emerald-950 dark:text-emerald-100"
                   >
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-                    <span>{item}</span>
+                    <span className="[overflow-wrap:anywhere]">{item}</span>
                   </li>
                 ))}
               </ul>
@@ -490,14 +490,14 @@ export function FeedbackCard({
                       className="space-y-2 rounded-xl border border-[#E6E0D3] bg-[#F9F7F2] p-4 dark:border-[#1A2640] dark:bg-[#080F1E]"
                     >
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <div className="flex-1 rounded-lg border border-[#E6E0D3] bg-white px-3 py-2 text-xs text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
+                        <div className="min-w-0 flex-1 rounded-lg border border-[#E6E0D3] bg-white px-3 py-2 text-xs text-slate-600 [overflow-wrap:anywhere] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
                           <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500">
                             You said
                           </span>
                           &ldquo;{upgrade.youSaid}&rdquo;
                         </div>
                         <ArrowRight className="hidden h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82] sm:block" />
-                        <div className="flex-1 rounded-lg border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#0B1324] dark:border-[#C9A962]/35 dark:bg-[#101B33] dark:text-[#F4F2EC]">
+                        <div className="min-w-0 flex-1 rounded-lg border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#0B1324] [overflow-wrap:anywhere] dark:border-[#C9A962]/35 dark:bg-[#101B33] dark:text-[#F4F2EC]">
                           <span className="block text-[10px] font-bold uppercase tracking-wide text-[#8C6B23] dark:text-[#D8BE82]">
                             Try saying
                           </span>
@@ -505,7 +505,7 @@ export function FeedbackCard({
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                        <p className="min-w-0 flex-1 text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
                           {upgrade.why}
                         </p>
                         {onTogglePhrasebookItem && (
@@ -598,7 +598,10 @@ export function FeedbackCard({
             onClick={() => setShowTranscript((prev) => !prev)}
             className="flex w-full items-center justify-between px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-[#0B1324] dark:text-[#F4F2EC]"
           >
-            <span>Call Transcript ({transcript.length} lines)</span>
+            <span>
+              Call Transcript ({transcript.length}{" "}
+              {transcript.length === 1 ? "line" : "lines"})
+            </span>
             {showTranscript ? (
               <ChevronUp className="h-4 w-4" />
             ) : (
@@ -618,7 +621,7 @@ export function FeedbackCard({
                   >
                     {entry.source === "user" ? "You" : accent.shortLabel}:
                   </span>
-                  <span className="text-slate-700 dark:text-slate-300">
+                  <span className="text-slate-700 [overflow-wrap:anywhere] dark:text-slate-300">
                     {entry.text}
                   </span>
                 </div>

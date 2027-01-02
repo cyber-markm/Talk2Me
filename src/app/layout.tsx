@@ -47,6 +47,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  colorScheme: "light dark",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F6F3EC" },
     { media: "(prefers-color-scheme: dark)", color: "#050914" },
@@ -57,11 +59,20 @@ const themeInitScript = `
 (function() {
   try {
     var saved = localStorage.getItem('talk2me_theme_v1');
-    if (saved === 'dark') {
+    var isDark = saved === 'dark';
+    if (isDark) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
     }
+    var meta = document.querySelector('meta[name="theme-color"][data-talk2me-theme="1"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'theme-color');
+      meta.setAttribute('data-talk2me-theme', '1');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', isDark ? '#050914' : '#F6F3EC');
   } catch (e) {}
 })();
 `;
@@ -76,7 +87,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-screen bg-[#F6F3EC] font-sans text-[#0B1324] antialiased transition-colors duration-200 selection:bg-[#EFE4C6] selection:text-[#0B162C] dark:bg-[#050914] dark:text-[#F4F2EC] dark:selection:bg-[#C9A962]/25 dark:selection:text-[#F6EED9]">
+      <body className="min-h-dvh bg-[#F6F3EC] font-sans text-[#0B1324] antialiased transition-colors duration-200 selection:bg-[#EFE4C6] selection:text-[#0B162C] dark:bg-[#050914] dark:text-[#F4F2EC] dark:selection:bg-[#C9A962]/25 dark:selection:text-[#F6EED9]">
         <AppSplash />
         <ServiceWorkerRegistrar />
         {children}

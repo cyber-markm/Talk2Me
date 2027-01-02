@@ -305,10 +305,10 @@ export function PhrasebookDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-[#050914]/50 backdrop-blur-[2px] dark:bg-black/70">
       <div className="flex h-full w-full max-w-md flex-col border-l border-[#E6E0D3] bg-[#F6F3EC] shadow-xl dark:border-[#1A2640] dark:bg-[#050914]">
-        <div className="flex items-center justify-between border-b border-[#E6E0D3] bg-[#FCFBF8] px-5 py-4 dark:border-[#1A2640] dark:bg-[#080F1E]">
-          <div>
+        <div className="safe-pt flex items-center justify-between gap-2 border-b border-[#E6E0D3] bg-[#FCFBF8] px-5 py-4 dark:border-[#1A2640] dark:bg-[#080F1E]">
+          <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-base font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-              <Bookmark className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+              <Bookmark className="h-4 w-4 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
               My Phrasebook
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -323,7 +323,7 @@ export function PhrasebookDrawer({
               stopPlayback();
               onClose();
             }}
-            className="rounded-xl p-2 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
+            className="shrink-0 rounded-xl p-2 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
             aria-label="Close phrasebook"
           >
             <X className="h-5 w-5" />
@@ -331,18 +331,18 @@ export function PhrasebookDrawer({
         </div>
 
         {/* Filter tabs + Add button */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#E6E0D3] bg-[#FCFBF8] px-4 py-3 dark:border-[#1A2640] dark:bg-[#080F1E]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D3] bg-[#FCFBF8] px-4 py-3 dark:border-[#1A2640] dark:bg-[#080F1E]">
           <div className="inline-flex rounded-xl border border-[#E6E0D3] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
             {[
-              { id: "practice" as FilterTab, label: `Practice (${practiceCount})` },
-              { id: "mastered" as FilterTab, label: `Done (${masteredCount})` },
+              { id: "practice" as FilterTab, label: `Practice (${new Intl.NumberFormat().format(practiceCount)})` },
+              { id: "mastered" as FilterTab, label: `Done (${new Intl.NumberFormat().format(masteredCount)})` },
               { id: "all" as FilterTab, label: "All" },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-bold tabular-nums transition ${
                   tab === t.id
                     ? "bg-white text-[#0B1324] shadow-xs dark:bg-[#162544] dark:text-[#F4F2EC]"
                     : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400 dark:hover:text-[#F4F2EC]"
@@ -356,7 +356,7 @@ export function PhrasebookDrawer({
           <button
             type="button"
             onClick={() => setShowAdd((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#0B162C] px-3 py-1.5 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#0B162C] px-3 py-1.5 text-xs font-bold text-[#F6F3EC] transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B]"
           >
             <Plus className="h-3.5 w-3.5" />
             Add
@@ -371,6 +371,7 @@ export function PhrasebookDrawer({
           >
             <input
               type="text"
+              enterKeyHint="next"
               value={newPhrase}
               onChange={(e) => setNewPhrase(e.target.value)}
               placeholder="Phrase or word to remember..."
@@ -379,6 +380,7 @@ export function PhrasebookDrawer({
             />
             <input
               type="text"
+              enterKeyHint="done"
               value={newNote}
               onChange={(e) => setNewNote(e.target.value)}
               placeholder="Short tip or meaning (optional)"
@@ -404,7 +406,7 @@ export function PhrasebookDrawer({
         )}
 
         {/* Items list */}
-        <div className="flex-1 space-y-2.5 overflow-y-auto bg-[#F6F3EC] p-4 dark:bg-[#050914]">
+        <div className="safe-pb flex-1 space-y-2.5 overflow-y-auto overscroll-contain bg-[#F6F3EC] p-4 dark:bg-[#050914]">
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Bookmark className="h-8 w-8 text-slate-400 dark:text-slate-600" />
@@ -431,7 +433,10 @@ export function PhrasebookDrawer({
                   className="glass-card space-y-2 rounded-2xl p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-md bg-[#F2EFE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300">
+                    <span
+                      title={`${item.kind === "upgrade" ? "Better Way" : "Practice"} · ${item.sourceTitle}`}
+                      className="min-w-0 truncate rounded-md bg-[#F2EFE7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B162C] dark:bg-[#121D35] dark:text-slate-300"
+                    >
                       {item.kind === "upgrade" ? "Better Way" : "Practice"} ·{" "}
                       {item.sourceTitle}
                     </span>
@@ -443,7 +448,7 @@ export function PhrasebookDrawer({
                         }
                         onDelete(item.id);
                       }}
-                      className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                      className="shrink-0 rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                       aria-label="Remove phrase"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -451,17 +456,17 @@ export function PhrasebookDrawer({
                   </div>
 
                   {item.original && (
-                    <p className="text-xs text-slate-500 line-through dark:text-slate-400">
+                    <p className="text-xs text-slate-500 line-through [overflow-wrap:anywhere] dark:text-slate-400">
                       {item.original}
                     </p>
                   )}
 
-                  <p className="text-sm font-bold leading-snug text-[#0B1324] dark:text-[#F4F2EC]">
+                  <p className="text-sm font-bold leading-snug text-[#0B1324] [overflow-wrap:anywhere] dark:text-[#F4F2EC]">
                     &ldquo;{item.phrase}&rdquo;
                   </p>
 
                   {item.note && (
-                    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    <p className="text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
                       {item.note}
                     </p>
                   )}

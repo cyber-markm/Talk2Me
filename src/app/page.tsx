@@ -239,10 +239,29 @@ export default function HomePage() {
     }
   }, []);
 
+  const syncThemeColorMeta = useCallback((mode: "light" | "dark") => {
+    try {
+      let meta = document.querySelector<HTMLMetaElement>(
+        'meta[name="theme-color"][data-talk2me-theme="1"]'
+      );
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.setAttribute("name", "theme-color");
+        meta.setAttribute("data-talk2me-theme", "1");
+        document.head.appendChild(meta);
+      }
+      meta.setAttribute("content", mode === "dark" ? "#050914" : "#F6F3EC");
+    } catch {
+      // ignore meta errors
+    }
+  }, []);
+
   useEffect(() => {
-    setTheme(
-      document.documentElement.classList.contains("dark") ? "dark" : "light"
-    );
+    const initialTheme = document.documentElement.classList.contains("dark")
+      ? "dark"
+      : "light";
+    setTheme(initialTheme);
+    syncThemeColorMeta(initialTheme);
     setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
     const handleOnline = () => {
       setIsOnline(true);
@@ -276,6 +295,7 @@ export default function HomePage() {
       } else {
         document.documentElement.classList.remove("dark");
       }
+      syncThemeColorMeta(next);
       try {
         localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
@@ -283,7 +303,7 @@ export default function HomePage() {
       }
       return next;
     });
-  }, []);
+  }, [syncThemeColorMeta]);
 
   const persistSessions = useCallback((next: SavedSession[]) => {
     setSessions(next);
@@ -764,13 +784,13 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="relative min-h-screen text-[#0B1324] transition-colors duration-200 dark:text-[#F4F2EC]">
+    <div className="relative min-h-dvh text-[#0B1324] transition-colors duration-200 dark:text-[#F4F2EC]">
       <ConfettiBurst triggerKey={confettiKey} />
       {xpToast && (
         <div
           role="status"
           aria-live="polite"
-          className="animate-modal-in fixed left-1/2 top-20 z-[80] -translate-x-1/2 rounded-full border-2 border-[#D8BE82] bg-[#0B162C] px-5 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xl dark:bg-[#101B33]"
+          className="animate-modal-in fixed left-1/2 top-20 z-[80] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border-2 border-[#D8BE82] bg-[#0B162C] px-5 py-2.5 text-center text-xs font-extrabold text-[#F6F3EC] shadow-xl dark:bg-[#101B33]"
         >
           <span className={xpToast.leveledUp ? "text-[#D8BE82]" : ""}>
             {xpToast.label}
@@ -802,22 +822,22 @@ export default function HomePage() {
                 setView("setup");
               }
             }}
-            className="flex items-center gap-2.5 text-left"
+            className="flex min-w-0 items-center gap-2.5 text-left"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0B162C] text-[#D8BE82] shadow-xs dark:bg-[#121F3B] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/40">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0B162C] text-[#D8BE82] shadow-xs dark:bg-[#121F3B] dark:text-[#D8BE82] dark:ring-1 dark:ring-[#C9A962]/40">
               <AudioLines className="h-5 w-5" />
             </div>
-            <div>
-              <div className="text-base font-extrabold leading-none tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
+            <div className="min-w-0">
+              <div className="truncate text-base font-extrabold leading-none tracking-tight text-[#0B1324] dark:text-[#F4F2EC]">
                 Talk2Me
               </div>
-              <div className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <div className="mt-0.5 hidden truncate text-[11px] font-medium text-slate-500 dark:text-slate-400 min-[380px]:block">
                 English Speaking Practice
               </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setShowPhrasebook(true)}
@@ -826,8 +846,11 @@ export default function HomePage() {
               <Bookmark className="h-3.5 w-3.5 text-[#0B162C]/75 dark:text-slate-300" />
               <span className="hidden sm:inline">Phrasebook</span>
               {phrasebook.length > 0 && (
-                <span className="rounded-full bg-[#F2EFE7] px-1.5 py-0.5 text-[10px] font-bold text-[#0B162C] dark:bg-[#16233E] dark:text-[#D8BE82]">
-                  {phrasebook.length}
+                <span
+                  title={`${new Intl.NumberFormat().format(phrasebook.length)} saved phrases`}
+                  className="rounded-full bg-[#F2EFE7] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#0B162C] dark:bg-[#16233E] dark:text-[#D8BE82]"
+                >
+                  {phrasebook.length > 99 ? "99+" : phrasebook.length}
                 </span>
               )}
             </button>
@@ -839,8 +862,11 @@ export default function HomePage() {
               <History className="h-3.5 w-3.5 text-[#0B162C]/75 dark:text-slate-300" />
               <span className="hidden sm:inline">Progress</span>
               {sessions.length > 0 && (
-                <span className="rounded-full bg-[#F2EFE7] px-1.5 py-0.5 text-[10px] font-bold text-[#0B162C] dark:bg-[#16233E] dark:text-[#D8BE82]">
-                  {sessions.length}
+                <span
+                  title={`${new Intl.NumberFormat().format(sessions.length)} saved sessions`}
+                  className="rounded-full bg-[#F2EFE7] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#0B162C] dark:bg-[#16233E] dark:text-[#D8BE82]"
+                >
+                  {sessions.length > 99 ? "99+" : sessions.length}
                 </span>
               )}
             </button>
@@ -864,7 +890,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={toggleTheme}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2DCD0] bg-white text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#D8BE82] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2DCD0] bg-white text-[#0B1324] transition hover:border-[#C29F52]/60 hover:bg-[#FCFBF8] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#D8BE82] dark:hover:border-[#C9A962]/45 dark:hover:bg-[#121D35]"
               aria-label="Toggle light and dark mode"
               title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             >

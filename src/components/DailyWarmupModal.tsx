@@ -305,7 +305,7 @@ export function DailyWarmupModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050914]/55 p-4 backdrop-blur-sm dark:bg-black/75">
-      <div className="glass-card animate-modal-in flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
+      <div className="glass-card animate-modal-in flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#E6E0D3] bg-[#FCFBF8] px-5 py-4 dark:border-[#1A2640] dark:bg-[#080F1E]">
           <div>
@@ -326,7 +326,7 @@ export function DailyWarmupModal({
               stopAudio();
               onClose();
             }}
-            className="rounded-xl p-1.5 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
+            className="shrink-0 rounded-xl p-1.5 text-slate-500 transition hover:bg-[#F2EFE7] hover:text-[#0B1324] dark:text-slate-400 dark:hover:bg-[#121D35] dark:hover:text-[#F4F2EC]"
             aria-label="Close warm-up"
           >
             <X className="h-5 w-5" />
@@ -334,7 +334,7 @@ export function DailyWarmupModal({
         </div>
 
         {/* Content */}
-        <div className="flex-1 space-y-3 overflow-y-auto p-5">
+        <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-5">
           {done && (
             <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs font-bold text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
               <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />

@@ -467,7 +467,7 @@ export function NoFreezeStage({
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
               Take a breath &amp; gather one thought
             </p>
-            <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-[#C29F52] bg-[#FBF6E8] text-4xl font-extrabold text-[#0B1324] dark:border-[#D8BE82] dark:bg-[#101B33] dark:text-[#F4F2EC]">
+            <div className="flex h-24 w-24 items-center justify-center rounded-full border-4 border-[#C29F52] bg-[#FBF6E8] text-4xl font-extrabold tabular-nums text-[#0B1324] dark:border-[#D8BE82] dark:bg-[#101B33] dark:text-[#F4F2EC]">
               {prepLeft}
             </div>
             <button
@@ -496,13 +496,15 @@ export function NoFreezeStage({
               <Mic className="h-3.5 w-3.5 shrink-0 text-[#8C6B23] dark:text-[#D8BE82]" />
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E6E0D3] dark:bg-[#1E2B45]">
                 <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-75"
-                  style={{ width: `${Math.max(8, micLevel * 100)}%` }}
+                  className="h-full w-full origin-left rounded-full bg-emerald-500 transition-transform duration-75 ease-out"
+                  style={{
+                    transform: `scaleX(${Math.max(0.08, Math.min(1, micLevel))})`,
+                  }}
                 />
               </div>
               {speechSupported && (
-                <span className="shrink-0 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                  {wordCount} words
+                <span className="shrink-0 text-[10px] font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                  {wordCount} {wordCount === 1 ? "word" : "words"}
                 </span>
               )}
             </div>
@@ -578,7 +580,7 @@ export function NoFreezeStage({
             {transcript && (
               <div className="rounded-2xl border border-[#E6E0D3] bg-[#F9F7F2] p-3.5 text-xs leading-relaxed text-slate-700 dark:border-[#1E2B45] dark:bg-[#080F1E] dark:text-slate-300">
                 <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
-                  What the mic heard ({wordCount} words)
+                  What the mic heard ({wordCount} {wordCount === 1 ? "word" : "words"})
                 </p>
                 &ldquo;{transcript}&rdquo;
               </div>

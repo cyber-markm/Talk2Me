@@ -528,7 +528,7 @@ export function QuizGameStage({
       {!finished && (
         <div className="glass-card space-y-2.5 rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-            <span className="text-[#0B1324] dark:text-[#F4F2EC]">
+            <span className="tabular-nums text-[#0B1324] dark:text-[#F4F2EC]">
               Question {qIndex + 1} / {total}
             </span>
             <div className="flex items-center gap-2">
@@ -538,15 +538,17 @@ export function QuizGameStage({
                   {comboLabel}
                 </span>
               )}
-              <span className="text-[#8C6B23] dark:text-[#D8BE82]">
+              <span className="tabular-nums text-[#8C6B23] dark:text-[#D8BE82]">
                 Score: {score}
               </span>
             </div>
           </div>
           <div className="h-2.5 w-full overflow-hidden rounded-full border border-[#E6E0D3] bg-[#F2EFE7] dark:border-[#1E2B45] dark:bg-[#080F1E]">
             <div
-              className="h-full rounded-full bg-[#C29F52] transition-all duration-300 dark:bg-[#D8BE82]"
-              style={{ width: `${Math.max(4, progressPct)}%` }}
+              className="h-full w-full origin-left rounded-full bg-[#C29F52] transition-transform duration-300 ease-out dark:bg-[#D8BE82]"
+              style={{
+                transform: `scaleX(${Math.max(0.04, Math.min(1, progressPct / 100))})`,
+              }}
             />
           </div>
         </div>
@@ -562,7 +564,7 @@ export function QuizGameStage({
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
               {mode === "ear" ? "Ear Trainer Complete" : "Native Swap Complete"}
             </p>
-            <h2 className="text-3xl font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+            <h2 className="text-3xl font-extrabold tabular-nums text-[#0B1324] dark:text-[#F4F2EC]">
               {score} / {total} Correct
             </h2>
             <p className="mx-auto max-w-md text-sm text-slate-600 dark:text-slate-300">

@@ -244,7 +244,7 @@ export function FeedbackSection({ isOnline }: FeedbackSectionProps) {
             />
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
               <span>No sensitive personal info needed.</span>
-              <span>{message.length}/800</span>
+              <span className="tabular-nums">{message.length}/800</span>
             </div>
           </div>
 
@@ -252,6 +252,7 @@ export function FeedbackSection({ isOnline }: FeedbackSectionProps) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <input
               type="text"
+              enterKeyHint="send"
               maxLength={80}
               value={senderName}
               onChange={(e) => setSenderName(e.target.value)}
@@ -281,7 +282,7 @@ export function FeedbackSection({ isOnline }: FeedbackSectionProps) {
           )}
 
           {error && (
-            <p className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100">
+            <p className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-900 [overflow-wrap:anywhere] dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-100">
               {error}
             </p>
           )}

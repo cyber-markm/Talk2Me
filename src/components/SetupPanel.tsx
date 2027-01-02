@@ -715,7 +715,10 @@ export function SetupPanel({
             title={isInterview ? "Interview Track" : "Real-Life Topics"}
             right={
               selectedScenarioTitle && (
-                <span className="rounded-full border border-[#E6E0D3] bg-white px-3 py-1 text-xs font-medium text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300">
+                <span
+                  title={selectedScenarioTitle}
+                  className="max-w-full truncate rounded-full border border-[#E6E0D3] bg-white px-3 py-1 text-xs font-medium text-slate-600 dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300"
+                >
                   Selected:{" "}
                   <span className="font-bold text-[#0B1324] dark:text-[#F4F2EC]">
                     {selectedScenarioTitle}
@@ -731,6 +734,7 @@ export function SetupPanel({
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
+                  enterKeyHint="search"
                   value={scenarioSearch}
                   onChange={(e) => setScenarioSearch(e.target.value)}
                   placeholder="Search topics (e.g. grocery, school, flight)..."
@@ -1087,12 +1091,12 @@ export function SetupPanel({
 
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-col sm:items-end">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#E87A3E]/30 bg-[#E87A3E]/10 px-2.5 py-1 text-xs font-extrabold text-[#C85A1F] dark:text-[#F5A06E]">
-                <Flame className="h-3.5 w-3.5" />
-                {streak.currentStreak}d
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#E87A3E]/30 bg-[#E87A3E]/10 px-2.5 py-1 text-xs font-extrabold tabular-nums text-[#C85A1F] dark:text-[#F5A06E]">
+                <Flame className="h-3.5 w-3.5 shrink-0" />
+                {new Intl.NumberFormat().format(streak.currentStreak)}d
               </span>
-              <span className="rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-xs font-extrabold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
-                {xpData.totalXp} XP
+              <span className="rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-xs font-extrabold tabular-nums text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
+                {new Intl.NumberFormat().format(xpData.totalXp)} XP
               </span>
             </div>
             <button
@@ -1244,11 +1248,11 @@ export function SetupPanel({
             onClick={() => openModeSetup("conversation")}
             className="glass-card card-tactile group flex items-center justify-between gap-3 rounded-2xl p-4 text-left"
           >
-            <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-[#0B162C] p-2.5 text-[#D8BE82] dark:bg-[#162544]">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="shrink-0 rounded-xl bg-[#0B162C] p-2.5 text-[#D8BE82] dark:bg-[#162544]">
                 <MessageCircle className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
                   Live Conversation
                 </div>
@@ -1265,11 +1269,11 @@ export function SetupPanel({
             onClick={() => openModeSetup("interview")}
             className="glass-card card-tactile group flex items-center justify-between gap-3 rounded-2xl p-4 text-left"
           >
-            <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-[#0B162C] p-2.5 text-[#D8BE82] dark:bg-[#162544]">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="shrink-0 rounded-xl bg-[#0B162C] p-2.5 text-[#D8BE82] dark:bg-[#162544]">
                 <Briefcase className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
                   Job Interview
                 </div>
@@ -1294,15 +1298,15 @@ export function SetupPanel({
               <h2 className="truncate text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
                 30 Days to Better English
               </h2>
-              <span className="shrink-0 text-[11px] font-bold text-[#8C6B23] dark:text-[#D8BE82]">
+              <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#8C6B23] dark:text-[#D8BE82]">
                 {programDoneCount}/30
               </span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full border border-[#E6E0D3] bg-[#F2EFE7] dark:border-[#1E2B45] dark:bg-[#080F1E]">
               <div
-                className="h-full rounded-full bg-[#C29F52] transition-all duration-500 dark:bg-[#D8BE82]"
+                className="h-full w-full origin-left rounded-full bg-[#C29F52] transition-transform duration-300 ease-out dark:bg-[#D8BE82]"
                 style={{
-                  width: `${Math.max(programDoneCount > 0 ? 4 : 0, programPct)}%`,
+                  transform: `scaleX(${Math.max(programDoneCount > 0 ? 0.04 : 0, Math.min(1, programPct / 100))})`,
                 }}
               />
             </div>
@@ -1387,7 +1391,7 @@ export function SetupPanel({
                 }}
                 className="glass-card card-tactile flex items-start gap-3 rounded-2xl p-4 text-left"
               >
-                <div className="rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
+                <div className="shrink-0 rounded-xl bg-[#FBF6E8] p-2 text-[#8C6B23] ring-1 ring-[#DEC994] dark:bg-[#C9A962]/14 dark:text-[#D8BE82] dark:ring-[#C9A962]/25">
                   <Icon className="h-4.5 w-4.5" />
                 </div>
                 <div className="min-w-0">

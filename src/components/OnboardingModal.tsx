@@ -157,14 +157,14 @@ export function OnboardingModal({
       aria-labelledby="onboarding-title"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-[#050914]/65 p-4 backdrop-blur-sm dark:bg-black/80"
     >
-      <div className="glass-card animate-modal-in w-full max-w-lg space-y-5 rounded-3xl p-5 sm:p-6">
+      <div className="glass-card animate-modal-in max-h-[90dvh] w-full max-w-lg space-y-5 overflow-y-auto overscroll-contain rounded-3xl p-5 sm:p-6">
         {/* Top Row: Step Dots + Skip */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5" aria-label={`Step ${step} of 3`}>
             {[1, 2, 3].map((n) => (
               <span
                 key={n}
-                className={`h-2 rounded-full transition-all ${
+                className={`h-2 rounded-full transition-[width,background-color] duration-200 ease-out ${
                   n === step
                     ? "w-7 bg-[#C29F52] dark:bg-[#D8BE82]"
                     : n < step
@@ -316,7 +316,7 @@ export function OnboardingModal({
         )}
 
         {step === 3 && (
-          <div className="max-h-64 space-y-2 overflow-y-auto pr-0.5">
+          <div className="max-h-64 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
             {ACCENTS.map((accent) => {
               const active = accentId === accent.id;
               const isPlaying = playingAccent === accent.id;
