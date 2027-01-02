@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,10 +17,17 @@ import {
   MessageSquareQuote,
   RotateCcw,
   Share2,
+  Square,
   Target,
   Volume2,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
+import { computeCallStats } from "@/lib/call-stats";
+import { findOfflineClipsForPhrase } from "@/lib/offline-audio-lookup";
+import {
+  playElementUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import { getScenarioByConfig } from "@/lib/scenarios";
 import { shareOrDownloadScorecard } from "@/lib/share-card";
 import type {
@@ -29,6 +36,9 @@ import type {
   TeleprompterFeedback,
   TranscriptEntry,
 } from "@/lib/types";
+
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 
 interface FeedbackCardProps {
   config: SessionConfig;
@@ -45,6 +55,10 @@ interface FeedbackCardProps {
   error: string | null;
   isSample?: boolean;
   streakDays?: number;
+  userAudioUrl?: string | null;
+  speechSpeed?: "normal" | "slow";
+  isOnline?: boolean;
+  apiConfigured?: boolean | null;
   savedPhrases?: string[];
   onTogglePhrasebookItem?: (item: {
     kind: "upgrade" | "word";
@@ -88,6 +102,10 @@ export function FeedbackCard({
   error,
   isSample = false,
   streakDays,
+  userAudioUrl = null,
+  speechSpeed = "normal",
+  isOnline = true,
+  apiConfigured = null,
   savedPhrases = [],
   onTogglePhrasebookItem,
   onOpenSupport,
@@ -98,10 +116,197 @@ export function FeedbackCard({
   const [shareState, setShareState] = useState<"idle" | "saving" | "done">(
     "idle"
   );
-  const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
+  const [loadingUpgradeIdx, setLoadingUpgradeIdx] = useState<number | null>(null);
+  const [playingUpgradeIdx, setPlayingUpgradeIdx] = useState<number | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const blobCacheRef = useRef<Map<string, string>>(new Map());
+  const playbackSeqRef = useRef(0);
 
+  const savedSet = new Set(savedPhrases.map((p) => p.trim().toLowerCase()));
   const accent = getAccentById(config.accentId);
   const scenario = getScenarioByConfig(config);
+  const callStats =
+    !teleprompterMeta && transcript.length > 0
+      ? computeCallStats(transcript, durationSeconds)
+      : null;
+  const playbackRate = speechSpeed === "slow" ? 0.8 : 1.0;
+
+  const stopUpgradeAudio = () => {
+    playbackSeqRef.current += 1;
+    const el = audioRef.current;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      try {
+        el.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    setLoadingUpgradeIdx(null);
+    setPlayingUpgradeIdx(null);
+  };
+
+  useEffect(() => {
+    const cache = blobCacheRef.current;
+    return () => {
+      playbackSeqRef.current += 1;
+      const el = audioRef.current;
+      if (el) {
+        el.onended = null;
+        el.onerror = null;
+        el.pause();
+        el.removeAttribute("src");
+        audioRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+    };
+  }, []);
+
+  const playUpgradeFallback = (idx: number, phrase: string, seq: number) => {
+    if (seq !== playbackSeqRef.current) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setLoadingUpgradeIdx(null);
+      setPlayingUpgradeIdx(null);
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(phrase);
+      utterance.lang = accent.languageCode;
+      utterance.rate = speechSpeed === "slow" ? 0.78 : 0.94;
+      const voices = window.speechSynthesis.getVoices();
+      const match =
+        voices.find(
+          (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
+        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
+      if (match) utterance.voice = match;
+      utterance.onend = () => {
+        if (seq === playbackSeqRef.current) setPlayingUpgradeIdx(null);
+      };
+      utterance.onerror = () => {
+        if (seq === playbackSeqRef.current) setPlayingUpgradeIdx(null);
+      };
+      setLoadingUpgradeIdx(null);
+      setPlayingUpgradeIdx(idx);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      if (seq === playbackSeqRef.current) {
+        setLoadingUpgradeIdx(null);
+        setPlayingUpgradeIdx(null);
+      }
+    }
+  };
+
+  const handleListenUpgrade = async (idx: number, phrase: string) => {
+    if (playingUpgradeIdx === idx || loadingUpgradeIdx === idx) {
+      stopUpgradeAudio();
+      return;
+    }
+    stopUpgradeAudio();
+    const seq = playbackSeqRef.current;
+
+    if (!audioRef.current) {
+      const created = new Audio();
+      created.preload = "auto";
+      created.setAttribute("playsinline", "");
+      audioRef.current = created;
+    }
+    const el = audioRef.current;
+
+    const playUrl = (url: string) => {
+      if (seq !== playbackSeqRef.current) return;
+      el.onended = () => {
+        if (seq === playbackSeqRef.current) setPlayingUpgradeIdx(null);
+      };
+      el.onerror = () => {
+        if (seq === playbackSeqRef.current) {
+          playUpgradeFallback(idx, phrase, seq);
+        }
+      };
+      setLoadingUpgradeIdx(null);
+      setPlayingUpgradeIdx(idx);
+      void playElementUrl(el, url, playbackRate).catch(() => {
+        if (seq === playbackSeqRef.current) {
+          playUpgradeFallback(idx, phrase, seq);
+        }
+      });
+    };
+
+    const offlineUrls = findOfflineClipsForPhrase(config.accentId, phrase);
+    if (offlineUrls.length === 1) {
+      setPlayingUpgradeIdx(idx);
+      const resolved = await resolveCachedAudioUrl(offlineUrls[0], 4000);
+      if (seq !== playbackSeqRef.current) return;
+      if (resolved) {
+        playUrl(resolved);
+        return;
+      }
+    }
+
+    if (!isOnline || apiConfigured === false) {
+      playUpgradeFallback(idx, phrase, seq);
+      return;
+    }
+
+    const cacheKey = `${config.accentId}:${phrase.trim().toLowerCase()}`;
+    const cachedUrl = blobCacheRef.current.get(cacheKey);
+    if (cachedUrl) {
+      playUrl(cachedUrl);
+      return;
+    }
+
+    el.onended = null;
+    el.onerror = null;
+    el.dataset.resolvedUrl = "";
+    el.src = SILENT_WAV_DATA_URI;
+    void el
+      .play()
+      .then(() => {
+        if (seq === playbackSeqRef.current && el.src === SILENT_WAV_DATA_URI) {
+          el.pause();
+          el.currentTime = 0;
+        }
+      })
+      .catch(() => {});
+
+    setLoadingUpgradeIdx(idx);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
+    try {
+      const res = await fetch("/api/phrasebook-audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phrase, accentId: config.accentId }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error("Audio unavailable");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      blobCacheRef.current.set(cacheKey, url);
+      playUrl(url);
+    } catch {
+      playUpgradeFallback(idx, phrase, seq);
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  };
 
   const handleShareCard = async () => {
     if (shareState === "saving") return;
@@ -407,6 +612,65 @@ export function FeedbackCard({
             </div>
           </div>
 
+          {/* Speaking Stats Strip (computed locally on device) */}
+          {callStats && callStats.userWords > 0 && (
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              <div className="glass-card rounded-2xl p-3.5 text-center sm:p-4">
+                <p className="text-xl font-extrabold tabular-nums text-[#0B1324] dark:text-[#F4F2EC] sm:text-2xl">
+                  {callStats.talkRatioPct}%
+                </p>
+                <p className="mt-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Talk Share
+                </p>
+                <p className="mt-0.5 truncate text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                  {callStats.userWords}{" "}
+                  {callStats.userWords === 1 ? "word" : "words"}
+                </p>
+              </div>
+              <div className="glass-card rounded-2xl p-3.5 text-center sm:p-4">
+                <p className="text-xl font-extrabold tabular-nums text-[#8C6B23] dark:text-[#D8BE82] sm:text-2xl">
+                  {callStats.estimatedWpm ? `~${callStats.estimatedWpm}` : "—"}
+                </p>
+                <p className="mt-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Est. Pace
+                </p>
+                <p className="mt-0.5 truncate text-[10px] text-slate-400 dark:text-slate-500">
+                  {callStats.estimatedWpm ? "words/min" : "short chat"}
+                </p>
+              </div>
+              <div className="glass-card rounded-2xl p-3.5 text-center sm:p-4">
+                <p className="text-xl font-extrabold tabular-nums text-[#0B1324] dark:text-[#F4F2EC] sm:text-2xl">
+                  {callStats.fillerCount}
+                </p>
+                <p className="mt-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  {callStats.fillerCount === 1 ? "Filler Word" : "Filler Words"}
+                </p>
+                <p className="mt-0.5 truncate text-[10px] text-slate-400 dark:text-slate-500">
+                  {callStats.topFillers.length > 0
+                    ? callStats.topFillers
+                        .map((f) => `${f.word} ×${f.count}`)
+                        .join(", ")
+                    : "clean flow"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Local Voice Replay (private on device, never uploaded) */}
+          {userAudioUrl && !isSample && (
+            <div className="glass-card space-y-2 rounded-2xl p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                  Hear Your Own Voice
+                </h3>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Private on this device · never uploaded
+                </span>
+              </div>
+              <audio controls src={userAudioUrl} className="w-full" />
+            </div>
+          )}
+
           {/* 4 Metrics */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {[
@@ -508,43 +772,73 @@ export function FeedbackCard({
                         <p className="min-w-0 flex-1 text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
                           {upgrade.why}
                         </p>
-                        {onTogglePhrasebookItem && (
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <button
                             type="button"
-                            aria-pressed={isSaved}
-                            title={
-                              isSaved
-                                ? "Tap to unsave from Phrasebook"
-                                : "Save to Phrasebook"
-                            }
                             onClick={() =>
-                              onTogglePhrasebookItem({
-                                kind: "upgrade",
-                                original: upgrade.youSaid,
-                                phrase: upgrade.nativeAlternative,
-                                note: upgrade.why,
-                                sourceTitle: scenario.title,
-                              })
+                              void handleListenUpgrade(
+                                idx,
+                                upgrade.nativeAlternative
+                              )
                             }
                             className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                              isSaved
-                                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
-                                : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/60"
+                              playingUpgradeIdx === idx ||
+                              loadingUpgradeIdx === idx
+                                ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
+                                : "border-[#E2DCD0] bg-white text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
                             }`}
                           >
-                            {isSaved ? (
-                              <>
-                                <BookmarkCheck className="h-3 w-3" />
-                                Saved
-                              </>
+                            {loadingUpgradeIdx === idx ? (
+                              <Loader2 className="h-3 w-3 animate-spin text-[#8C6B23] dark:text-[#D8BE82]" />
+                            ) : playingUpgradeIdx === idx ? (
+                              <Square className="h-2.5 w-2.5 fill-current text-[#8C6B23] dark:text-[#D8BE82]" />
                             ) : (
-                              <>
-                                <Bookmark className="h-3 w-3" />
-                                Save
-                              </>
+                              <Volume2 className="h-3 w-3 text-[#8C6B23] dark:text-[#D8BE82]" />
                             )}
+                            {loadingUpgradeIdx === idx
+                              ? "..."
+                              : playingUpgradeIdx === idx
+                                ? "Stop"
+                                : "Listen"}
                           </button>
-                        )}
+                          {onTogglePhrasebookItem && (
+                            <button
+                              type="button"
+                              aria-pressed={isSaved}
+                              title={
+                                isSaved
+                                  ? "Tap to unsave from Phrasebook"
+                                  : "Save to Phrasebook"
+                              }
+                              onClick={() =>
+                                onTogglePhrasebookItem({
+                                  kind: "upgrade",
+                                  original: upgrade.youSaid,
+                                  phrase: upgrade.nativeAlternative,
+                                  note: upgrade.why,
+                                  sourceTitle: scenario.title,
+                                })
+                              }
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                isSaved
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
+                                  : "border-[#E2DCD0] bg-white text-slate-700 hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-slate-300 dark:hover:border-[#C9A962]/60"
+                              }`}
+                            >
+                              {isSaved ? (
+                                <>
+                                  <BookmarkCheck className="h-3 w-3" />
+                                  Saved
+                                </>
+                              ) : (
+                                <>
+                                  <Bookmark className="h-3 w-3" />
+                                  Save
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );

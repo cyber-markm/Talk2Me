@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { getAccentById } from "@/lib/accents";
+import { computeCallStats } from "@/lib/call-stats";
 import { resolveNativeLanguage } from "@/lib/languages";
 import {
   DAILY_LIMITS,
@@ -223,6 +224,11 @@ export async function POST(request: Request) {
 
   const accent = getAccentById(config.accentId);
   const scenario = getScenarioByConfig(config);
+  const stats = computeCallStats(transcript, durationSeconds);
+  const topFillerSummary =
+    stats.topFillers.length > 0
+      ? stats.topFillers.map((f) => `${f.word} (${f.count}x)`).join(", ")
+      : "none detected";
   const formattedTranscript = transcript
     .filter((entry) => entry.text.trim().length > 0)
     .map(
@@ -249,6 +255,9 @@ Rules:
 Accent Practiced: ${accent.label}
 Scenario / Track: ${scenario.title}${config.targetRole ? ` (Target Role: ${config.targetRole})` : ""}
 Duration: ${durationSeconds} seconds
+Talk Share: Learner spoke ~${stats.talkRatioPct}% (${stats.userWords} words vs ${stats.partnerWords} partner words)
+Est. Pace: ${stats.estimatedWpm ? `~${stats.estimatedWpm} words/min` : "too short to estimate"}
+Filler Words: ${stats.fillerCount} (${topFillerSummary})
 
 TRANSCRIPT:
 ${formattedTranscript}`;
@@ -265,14 +274,16 @@ ${formattedTranscript}`;
           store: false,
           system_instruction: systemInstruction,
           input: prompt,
-          generation_config: { thinking_level: "minimal" },
+          generation_config: {
+            thinking_level: model === "gemini-helium" ? "low" : "minimal",
+          },
           response_format: {
             type: "text",
             mime_type: "application/json",
             schema: FEEDBACK_JSON_SCHEMA,
           },
         },
-        { maxRetries: 0, timeout_ms: 14000 }
+        { maxRetries: 0, timeout_ms: 15000 }
       );
 
       const rawText = interaction.output_text;

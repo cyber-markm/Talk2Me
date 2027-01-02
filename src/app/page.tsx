@@ -157,6 +157,9 @@ export default function HomePage() {
   );
   const [activeTeleprompterMeta, setActiveTeleprompterMeta] =
     useState<SavedSession["teleprompterMeta"]>(undefined);
+  const [activeUserAudioUrl, setActiveUserAudioUrl] = useState<string | null>(
+    null
+  );
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackIsSample, setFeedbackIsSample] = useState(false);
@@ -164,6 +167,30 @@ export default function HomePage() {
     useState<SessionConfig>(DEFAULT_CONFIG);
 
   const live = useLiveVoiceSession();
+
+  const replaceUserAudioUrl = useCallback((nextUrl: string | null) => {
+    setActiveUserAudioUrl((prev) => {
+      if (prev && prev !== nextUrl && prev.startsWith("blob:")) {
+        URL.revokeObjectURL(prev);
+      }
+      return nextUrl;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (activeUserAudioUrl && activeUserAudioUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(activeUserAudioUrl);
+      }
+    };
+  }, [activeUserAudioUrl]);
+
+  const getPracticePhrases = useCallback(() => {
+    return phrasebook
+      .filter((item) => !item.mastered && item.phrase.trim().length > 0)
+      .slice(0, 3)
+      .map((item) => item.phrase.trim());
+  }, [phrasebook]);
 
   const refreshLimits = useCallback(() => {
     fetch("/api/limits")
@@ -319,10 +346,15 @@ export default function HomePage() {
     setFeedbackError(null);
     setActiveFeedback(null);
     setActiveTeleprompterMeta(undefined);
+    replaceUserAudioUrl(null);
     setView("call");
-    await live.startSession(config);
+    const practicePhrases = getPracticePhrases();
+    await live.startSession({
+      ...config,
+      practicePhrases: practicePhrases.length > 0 ? practicePhrases : undefined,
+    });
     refreshLimits();
-  }, [config, live, refreshLimits]);
+  }, [config, getPracticePhrases, live, refreshLimits, replaceUserAudioUrl]);
 
   const handleStartCall = useCallback(() => {
     if (!hasConsented) {
@@ -355,9 +387,17 @@ export default function HomePage() {
     setFeedbackError(null);
     setActiveFeedback(null);
     setActiveTeleprompterMeta(undefined);
+    replaceUserAudioUrl(null);
     setView("call");
-    void live.startSession(dailyConfig).then(() => refreshLimits());
-  }, [config, hasConsented, live, refreshLimits]);
+    const practicePhrases = getPracticePhrases();
+    void live
+      .startSession({
+        ...dailyConfig,
+        practicePhrases:
+          practicePhrases.length > 0 ? practicePhrases : undefined,
+      })
+      .then(() => refreshLimits());
+  }, [config, getPracticePhrases, hasConsented, live, refreshLimits, replaceUserAudioUrl]);
 
   const handleOpenTeleprompter = useCallback(() => {
     if (!hasConsented) {
@@ -637,6 +677,7 @@ export default function HomePage() {
     const result = await live.endSession();
     setActiveTranscript(result.transcript);
     setActiveDuration(result.durationSeconds);
+    replaceUserAudioUrl(result.userAudioUrl ?? null);
     setFeedbackConfig(config);
     setFeedbackIsSample(false);
     setFeedbackError(null);
@@ -764,11 +805,12 @@ export default function HomePage() {
     setActiveDuration(195);
     setActiveFeedback(SAMPLE_FEEDBACK_REPORT);
     setActiveTeleprompterMeta(undefined);
+    replaceUserAudioUrl(null);
     setFeedbackError(null);
     setFeedbackLoading(false);
     setFeedbackIsSample(true);
     setView("feedback");
-  }, []);
+  }, [replaceUserAudioUrl]);
 
   const handleSelectHistory = useCallback((session: SavedSession) => {
     setFeedbackConfig(session.config);
@@ -776,12 +818,13 @@ export default function HomePage() {
     setActiveDuration(session.durationSeconds);
     setActiveFeedback(session.feedback ?? null);
     setActiveTeleprompterMeta(session.teleprompterMeta);
+    replaceUserAudioUrl(null);
     setFeedbackError(null);
     setFeedbackLoading(false);
     setFeedbackIsSample(false);
     setShowHistory(false);
     setView("feedback");
-  }, []);
+  }, [replaceUserAudioUrl]);
 
   return (
     <div className="relative min-h-dvh text-[#0B1324] transition-colors duration-200 dark:text-[#F4F2EC]">
@@ -1096,6 +1139,9 @@ export default function HomePage() {
             transcript={live.transcript}
             elapsedSeconds={live.elapsedSeconds}
             resolvedVoice={live.resolvedVoice}
+            resolvedModel={live.resolvedModel}
+            duplexFallback={live.duplexFallback}
+            onSetMuted={live.setMuted}
             onToggleMute={live.toggleMute}
             onSendQuickPrompt={live.sendQuickPrompt}
             onEndCall={handleEndCall}
@@ -1113,6 +1159,10 @@ export default function HomePage() {
             error={feedbackError}
             isSample={feedbackIsSample}
             streakDays={streak.currentStreak}
+            userAudioUrl={activeUserAudioUrl}
+            speechSpeed={speechSpeed}
+            isOnline={isOnline}
+            apiConfigured={apiConfigured}
             savedPhrases={savedPhrases}
             onTogglePhrasebookItem={handleTogglePhrasebookItem}
             onOpenSupport={() => setShowSupportModal(true)}
@@ -1122,9 +1172,15 @@ export default function HomePage() {
                 return;
               }
               setConfig(feedbackConfig);
+              replaceUserAudioUrl(null);
               setView("setup");
+              const practicePhrases = getPracticePhrases();
               setTimeout(() => {
-                live.startSession(feedbackConfig);
+                void live.startSession({
+                  ...feedbackConfig,
+                  practicePhrases:
+                    practicePhrases.length > 0 ? practicePhrases : undefined,
+                });
                 setView("call");
               }, 0);
             }}

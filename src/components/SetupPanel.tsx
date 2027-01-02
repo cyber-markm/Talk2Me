@@ -707,6 +707,49 @@ export function SetupPanel({
           </p>
         </div>
 
+        {/* Optional Call Feel (Standard vs Full-Duplex Beta) */}
+        {isOnline && (
+          <div className="glass-card flex flex-col gap-2.5 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+                Call Feel
+              </div>
+              <p className="text-[11px] leading-snug text-slate-600 dark:text-slate-400">
+                {(config.callStyle ?? "standard") === "duplex"
+                  ? "Full-duplex phone rhythm — auto-switches to Standard if the free beta slot is busy."
+                  : "Turn-based with quick helper buttons & Bisaya/Tagalog rescue."}
+              </p>
+            </div>
+            <div className="inline-flex shrink-0 rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#080F1E]">
+              {(
+                [
+                  { id: "standard" as const, label: "Standard" },
+                  { id: "duplex" as const, label: "Natural Flow (Beta)" },
+                ] as const
+              ).map((opt) => {
+                const active = (config.callStyle ?? "standard") === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      playTapChime();
+                      onChange({ ...config, callStyle: opt.id });
+                    }}
+                    className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      active
+                        ? "bg-[#0B162C] text-[#D8BE82] dark:bg-[#162544]"
+                        : "text-slate-600 hover:text-[#0B1324] dark:text-slate-400 dark:hover:text-[#F4F2EC]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {statusBanners}
 
         {/* Topic or Interview Track */}

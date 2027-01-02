@@ -5,6 +5,7 @@ import { TELEPROMPTER_SCRIPTS } from "./teleprompter-scripts";
 import type {
   AccentId,
   InterviewerStyle,
+  LiveCallStyle,
   NativeLanguageId,
   SpeakingPace,
   TeleprompterRoleId,
@@ -106,6 +107,26 @@ export function sanitizeTranscript(raw: unknown): TranscriptEntry[] {
           ? entry.timestamp
           : Date.now(),
     });
+  }
+  return out;
+}
+
+export function validateCallStyle(value: unknown): LiveCallStyle {
+  return value === "duplex" ? "duplex" : "standard";
+}
+
+export function sanitizePracticePhrases(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (out.length >= 3) break;
+    const cleaned = sanitizeText(item, 120);
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
   }
   return out;
 }

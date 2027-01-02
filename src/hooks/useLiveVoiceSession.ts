@@ -43,6 +43,22 @@ interface LiveSessionHandle {
 export interface EndCallResult {
   transcript: TranscriptEntry[];
   durationSeconds: number;
+  userAudioUrl?: string | null;
+}
+
+function pickRecorderMimeType(): string {
+  if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) {
+    return "";
+  }
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+  ];
+  for (const mime of candidates) {
+    if (MediaRecorder.isTypeSupported(mime)) return mime;
+  }
+  return "";
 }
 
 function formatLiveError(raw: unknown): string {
@@ -75,13 +91,17 @@ function formatLiveError(raw: unknown): string {
 
 export function useLiveVoiceSession() {
   const [status, setStatus] = useState<CallStatus>("idle");
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMutedState] = useState(false);
   const [isModelSpeaking, setIsModelSpeaking] = useState(false);
   const [userVolume, setUserVolume] = useState(0);
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resolvedVoice, setResolvedVoice] = useState<string | null>(null);
+  const [resolvedModel, setResolvedModel] = useState<
+    "gemini-live-1" | "gemini-live-duplex-1"
+  >("gemini-live-1");
+  const [duplexFallback, setDuplexFallback] = useState(false);
 
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -94,6 +114,14 @@ export function useLiveVoiceSession() {
   const elapsedRef = useRef(0);
   const activeRef = useRef(false);
   const manualStopRef = useRef(false);
+  const isMutedRef = useRef(false);
+  const resolvedModelRef = useRef<"gemini-live-1" | "gemini-live-duplex-1">(
+    "gemini-live-1"
+  );
+  const lastVoiceRef = useRef<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordedMimeRef = useRef<string>("");
 
   const updateTranscript = useCallback(
     (updater: (prev: TranscriptEntry[]) => TranscriptEntry[]) => {
@@ -106,7 +134,66 @@ export function useLiveVoiceSession() {
     []
   );
 
+  const stopLocalRecorder = useCallback(async (): Promise<string | null> => {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (!recorder) {
+      recordedChunksRef.current = [];
+      return null;
+    }
+
+    if (recorder.state !== "inactive") {
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        const timeoutId = window.setTimeout(finish, 600);
+        const prevOnStop = recorder.onstop;
+        recorder.onstop = (ev) => {
+          window.clearTimeout(timeoutId);
+          if (typeof prevOnStop === "function") {
+            prevOnStop.call(recorder, ev);
+          }
+          finish();
+        };
+        try {
+          recorder.stop();
+        } catch {
+          window.clearTimeout(timeoutId);
+          finish();
+        }
+      });
+    }
+
+    const chunks = recordedChunksRef.current;
+    recordedChunksRef.current = [];
+    if (chunks.length === 0) return null;
+
+    const mimeType =
+      recordedMimeRef.current || chunks[0]?.type || "audio/webm";
+    const blob = new Blob(chunks, { type: mimeType });
+    if (blob.size <= 512) return null;
+    try {
+      return URL.createObjectURL(blob);
+    } catch {
+      return null;
+    }
+  }, []);
+
   const cleanupMediaAndTimers = useCallback(() => {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        // ignore
+      }
+    }
+    recordedChunksRef.current = [];
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -162,6 +249,29 @@ export function useLiveVoiceSession() {
       rafRef.current = requestAnimationFrame(tick);
     } catch {
       // Visual meter is non-critical
+    }
+  }, []);
+
+  const startLocalRecorder = useCallback((stream: MediaStream) => {
+    recordedChunksRef.current = [];
+    recordedMimeRef.current = "";
+    if (typeof MediaRecorder === "undefined") return;
+    try {
+      const mimeType = pickRecorderMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      recordedMimeRef.current = recorder.mimeType || mimeType || "audio/webm";
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordedChunksRef.current.push(ev.data);
+        }
+      };
+      recorder.start(1000);
+      recorderRef.current = recorder;
+    } catch {
+      // Local replay is optional — never block a live call
+      recorderRef.current = null;
     }
   }, []);
 
@@ -263,7 +373,16 @@ export function useLiveVoiceSession() {
       setStatus("connected");
       setErrorMessage(null);
 
-      // Kick off the AI partner naturally in character on initial connect
+      // Re-apply mute state if the user switched to Hold-to-Talk before connect finished
+      if (isMutedRef.current) {
+        if (transport.setAudioEnabled) {
+          transport.setAudioEnabled(false);
+        } else {
+          mediaStream.getAudioTracks().forEach((track) => (track.enabled = false));
+        }
+      }
+
+      // Kick off the AI partner naturally in character on initial connect (standard model only)
       if (openingCue) {
         await session.send(openingCue).catch((err) => {
           console.warn("[Talk2Me] Opening cue send failed:", err);
@@ -318,12 +437,16 @@ export function useLiveVoiceSession() {
     async (config: SessionConfig) => {
       manualStopRef.current = false;
       activeRef.current = true;
+      isMutedRef.current = false;
+      resolvedModelRef.current = "gemini-live-1";
       setStatus("connecting");
       setErrorMessage(null);
-      setIsMuted(false);
+      setIsMutedState(false);
       setElapsedSeconds(0);
       elapsedRef.current = 0;
       setResolvedVoice(null);
+      setResolvedModel("gemini-live-1");
+      setDuplexFallback(false);
       updateTranscript(() => []);
 
       try {
@@ -342,11 +465,15 @@ export function useLiveVoiceSession() {
         });
         mediaStreamRef.current = stream;
         setupVolumeMeter(stream);
+        startLocalRecorder(stream);
 
         const res = await fetch("/api/live/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(config),
+          body: JSON.stringify({
+            ...config,
+            previousVoice: lastVoiceRef.current ?? undefined,
+          }),
         });
 
         const payload = (await res.json()) as Partial<LiveSessionResponse> & {
@@ -377,6 +504,16 @@ export function useLiveVoiceSession() {
           );
         }
 
+        const nextModel =
+          payload.resolvedModel === "gemini-live-duplex-1"
+            ? "gemini-live-duplex-1"
+            : "gemini-live-1";
+        resolvedModelRef.current = nextModel;
+        setResolvedModel(nextModel);
+        setDuplexFallback(Boolean(payload.duplexFallback));
+        if (payload.resolvedVoice) {
+          lastVoiceRef.current = payload.resolvedVoice;
+        }
         setResolvedVoice(payload.resolvedVoice ?? null);
 
         timerRef.current = setInterval(() => {
@@ -384,11 +521,13 @@ export function useLiveVoiceSession() {
           setElapsedSeconds(elapsedRef.current);
         }, 1000);
 
-        await runEventLoop(
-          payload.interactionId,
-          payload.authToken,
-          payload.openingCue ?? null
-        );
+        // Duplex 1 does not accept discrete mid-session `input` turns
+        const openingCue =
+          nextModel === "gemini-live-duplex-1"
+            ? null
+            : (payload.openingCue ?? null);
+
+        await runEventLoop(payload.interactionId, payload.authToken, openingCue);
       } catch (err) {
         if (!manualStopRef.current) {
           console.error("[Talk2Me] Live voice session error:", err);
@@ -399,27 +538,48 @@ export function useLiveVoiceSession() {
         }
       }
     },
-    [cleanupMediaAndTimers, runEventLoop, setupVolumeMeter, updateTranscript]
+    [
+      cleanupMediaAndTimers,
+      runEventLoop,
+      setupVolumeMeter,
+      startLocalRecorder,
+      updateTranscript,
+    ]
   );
 
-  const toggleMute = useCallback(() => {
-    setIsMuted((prev) => {
-      const nextMuted = !prev;
-      const nextEnabled = !nextMuted;
-      if (transportRef.current?.setAudioEnabled) {
-        transportRef.current.setAudioEnabled(nextEnabled);
-      } else if (mediaStreamRef.current) {
-        mediaStreamRef.current
-          .getAudioTracks()
-          .forEach((track) => (track.enabled = nextEnabled));
+  const setMuted = useCallback((nextMuted: boolean) => {
+    isMutedRef.current = nextMuted;
+    setIsMutedState(nextMuted);
+    const nextEnabled = !nextMuted;
+    if (transportRef.current?.setAudioEnabled) {
+      transportRef.current.setAudioEnabled(nextEnabled);
+    } else if (mediaStreamRef.current) {
+      mediaStreamRef.current
+        .getAudioTracks()
+        .forEach((track) => (track.enabled = nextEnabled));
+    }
+    const recorder = recorderRef.current;
+    if (recorder) {
+      try {
+        if (nextMuted && recorder.state === "recording") {
+          recorder.pause();
+        } else if (!nextMuted && recorder.state === "paused") {
+          recorder.resume();
+        }
+      } catch {
+        // ignore recorder pause/resume unsupported errors
       }
-      return nextMuted;
-    });
+    }
   }, []);
+
+  const toggleMute = useCallback(() => {
+    setMuted(!isMutedRef.current);
+  }, [setMuted]);
 
   const sendQuickPrompt = useCallback(async (text: string) => {
     const session = sessionRef.current;
     if (!session || !activeRef.current) return;
+    if (resolvedModelRef.current === "gemini-live-duplex-1") return;
 
     try {
       await session.send({
@@ -453,6 +613,7 @@ export function useLiveVoiceSession() {
       }
     }
 
+    const userAudioUrl = await stopLocalRecorder();
     cleanupMediaAndTimers();
     const finalTranscript = [...transcriptRef.current];
     const durationSeconds = elapsedRef.current;
@@ -461,8 +622,9 @@ export function useLiveVoiceSession() {
     return {
       transcript: finalTranscript,
       durationSeconds,
+      userAudioUrl,
     };
-  }, [cleanupMediaAndTimers]);
+  }, [cleanupMediaAndTimers, stopLocalRecorder]);
 
   const resetError = useCallback(() => {
     setErrorMessage(null);
@@ -494,7 +656,10 @@ export function useLiveVoiceSession() {
     elapsedSeconds,
     errorMessage,
     resolvedVoice,
+    resolvedModel,
+    duplexFallback,
     startSession,
+    setMuted,
     toggleMute,
     sendQuickPrompt,
     endSession,

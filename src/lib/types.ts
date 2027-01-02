@@ -57,11 +57,23 @@ export type InterviewerStyle = "friendly" | "professional" | "tough";
 
 export type NativeLanguageId = "bisaya" | "tagalog";
 
+export type LiveCallStyle = "standard" | "duplex";
+
+export interface CallStats {
+  userWords: number;
+  partnerWords: number;
+  talkRatioPct: number;
+  estimatedWpm: number | null;
+  fillerCount: number;
+  topFillers: Array<{ word: string; count: number }>;
+}
+
 export interface SessionConfig {
   mode: PracticeMode;
   accentId: AccentId;
   pace: SpeakingPace;
   scenarioId: string;
+  callStyle?: LiveCallStyle;
   cebuanoCoaching?: boolean;
   nativeLanguage?: NativeLanguageId;
   interviewerStyle?: InterviewerStyle;
@@ -69,6 +81,8 @@ export interface SessionConfig {
   jobDescription?: string;
   customScenario?: string;
   candidateBackground?: string;
+  practicePhrases?: string[];
+  previousVoice?: string;
 }
 
 export interface PhrasebookItem {
@@ -165,6 +179,8 @@ export interface LiveSessionResponse {
   interactionId: string;
   authToken: string;
   resolvedVoice: string;
+  resolvedModel: "gemini-live-1" | "gemini-live-duplex-1";
+  duplexFallback?: boolean;
   accentLabel: string;
   openingCue: string;
 }
