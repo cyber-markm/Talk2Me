@@ -917,7 +917,7 @@ export default function HomePage() {
               type="button"
               onClick={() => setShowSupportModal(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-bold text-[#7A5B1A] transition hover:bg-[#F5EBD0] dark:border-[#C9A962]/35 dark:bg-[#C9A962]/10 dark:text-[#E2CB92] dark:hover:bg-[#C9A962]/18"
-              title="Support the Creator — visit Mark's portfolio"
+              title="Support the Creator"
             >
               <Heart className="h-3.5 w-3.5 text-[#8C6B23] dark:text-[#D8BE82]" />
               <span className="hidden sm:inline">Support</span>

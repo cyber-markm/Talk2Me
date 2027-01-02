@@ -52,13 +52,24 @@ export function SupportModal({ onClose }: SupportModalProps) {
         </div>
 
         <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-          Talk2Me is a free, no-account English speaking app created by{" "}
-          <strong className="text-[#0B162C] dark:text-[#D8BE82]">
-            {SUPPORT_CONFIG.creatorName}
-          </strong>
-          . Want to learn more about me, explore my other projects, or reach out
-          for work and collaborations? Visit my portfolio!
+          Talk2Me is a free, no-account English speaking app. Want to learn more
+          about the creator, explore other projects, or reach out for work and
+          collaborations? Visit the portfolio!
         </p>
+
+        {/* Highlighted Scannable QR Card */}
+        <div className="space-y-3 rounded-2xl border border-[#DEC994] bg-[#FBF6E8] p-5 text-center dark:border-[#C9A962]/35 dark:bg-[#101B33]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+            Optional — scan QR to support the creator
+          </p>
+          <div className="mx-auto w-fit rounded-2xl bg-white p-2.5 shadow-sm ring-2 ring-[#C9A962]/45">
+            <img
+              src={SUPPORT_CONFIG.creatorQrUrl}
+              alt="Support the creator QR code"
+              className="w-56 rounded-xl object-contain sm:w-64"
+            />
+          </div>
+        </div>
 
         {/* Primary link to Creator's Portfolio */}
         <div className="space-y-1.5">
@@ -92,18 +103,6 @@ export function SupportModal({ onClose }: SupportModalProps) {
               </>
             )}
           </button>
-        </div>
-
-        {/* Optional QR Card */}
-        <div className="space-y-2.5 rounded-2xl border border-[#DEC994] bg-[#FBF6E8] p-4 text-center dark:border-[#C9A962]/30 dark:bg-[#101B33]">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
-            Optional — scan QR to support the creator
-          </p>
-          <img
-            src={SUPPORT_CONFIG.creatorQrUrl}
-            alt="Support the creator QR code"
-            className="mx-auto w-48 rounded-2xl border border-[#E6E0D3] object-contain shadow-xs dark:border-[#1E2B45] sm:w-52"
-          />
         </div>
 
         <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-500 dark:text-slate-400">
