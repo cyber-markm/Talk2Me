@@ -1,4 +1,7 @@
 import offlineAudioManifest from "./offline-audio-manifest.json";
+import { PHRASE_UPGRADES } from "./phrase-upgrades";
+import { SHADOWING_DIALOGUES } from "./shadowing";
+import { SOUND_DRILL_DECKS } from "./sound-drills";
 import type { AccentId } from "./types";
 
 interface DrillManifestEntry {
@@ -118,4 +121,54 @@ export function getOfflineShadowingLineAudio(
     };
   }
   return { url: undefined, exact: false };
+}
+
+export function findOfflineClipsForPhrase(
+  accentId: AccentId,
+  phrase: string
+): string[] {
+  const key = phrase.trim().toLowerCase();
+  if (!key) return [];
+
+  for (const card of PHRASE_UPGRADES) {
+    if (card.sayThis.trim().toLowerCase() === key) {
+      const url = getOfflineUpgradeAudio(accentId, card.id).url;
+      return url ? [url] : [];
+    }
+  }
+
+  for (const deck of SOUND_DRILL_DECKS) {
+    if (deck.practiceSentence.trim().toLowerCase() === key) {
+      const url = getOfflineDrillSentenceUrl(accentId, deck.id).url;
+      return url ? [url] : [];
+    }
+    for (const pair of deck.pairs) {
+      const left = pair.left.trim().toLowerCase();
+      const right = pair.right.trim().toLowerCase();
+      if (key === left) {
+        const url = getOfflineDrillWordUrl(accentId, deck.id, left).url;
+        return url ? [url] : [];
+      }
+      if (key === right) {
+        const url = getOfflineDrillWordUrl(accentId, deck.id, right).url;
+        return url ? [url] : [];
+      }
+      if (key === `${left} / ${right}` || key === `${left}/${right}`) {
+        const leftUrl = getOfflineDrillWordUrl(accentId, deck.id, left).url;
+        const rightUrl = getOfflineDrillWordUrl(accentId, deck.id, right).url;
+        if (leftUrl && rightUrl) return [leftUrl, rightUrl];
+      }
+    }
+  }
+
+  for (const dialogue of SHADOWING_DIALOGUES) {
+    for (let idx = 0; idx < dialogue.lines.length; idx++) {
+      if (dialogue.lines[idx].text.trim().toLowerCase() === key) {
+        const url = getOfflineShadowingLineAudio(accentId, dialogue.id, idx).url;
+        return url ? [url] : [];
+      }
+    }
+  }
+
+  return [];
 }

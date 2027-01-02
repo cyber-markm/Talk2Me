@@ -12,6 +12,11 @@ import {
   X,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
+import { findOfflineClipsForPhrase } from "@/lib/offline-audio-lookup";
+import {
+  playElementUrl,
+  resolveCachedAudioUrl,
+} from "@/lib/offline-audio-player";
 import type { AccentId, PhrasebookItem } from "@/lib/types";
 
 const SILENT_WAV_DATA_URI =
@@ -20,6 +25,7 @@ const SILENT_WAV_DATA_URI =
 interface PhrasebookDrawerProps {
   items: PhrasebookItem[];
   accentId: AccentId;
+  speechSpeed: "normal" | "slow";
   apiConfigured: boolean | null;
   isOnline: boolean;
   onToggleMastered: (id: string) => void;
@@ -33,6 +39,7 @@ type FilterTab = "practice" | "mastered" | "all";
 export function PhrasebookDrawer({
   items,
   accentId,
+  speechSpeed,
   apiConfigured,
   isOnline,
   onToggleMastered,
@@ -50,9 +57,11 @@ export function PhrasebookDrawer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const blobCacheRef = useRef<Map<string, string>>(new Map());
   const playbackSeqRef = useRef(0);
+  const pairTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const accent = getAccentById(accentId);
   const usingNaturalVoice = isOnline && apiConfigured !== false;
+  const playbackRate = speechSpeed === "slow" ? 0.8 : 1.0;
 
   const filtered = items.filter((item) => {
     if (tab === "practice") return !item.mastered;
@@ -75,6 +84,10 @@ export function PhrasebookDrawer({
 
   const stopPlayback = () => {
     playbackSeqRef.current += 1;
+    if (pairTimerRef.current !== null) {
+      clearTimeout(pairTimerRef.current);
+      pairTimerRef.current = null;
+    }
     const el = audioRef.current;
     if (el) {
       el.onended = null;
@@ -101,6 +114,10 @@ export function PhrasebookDrawer({
     const cache = blobCacheRef.current;
     return () => {
       playbackSeqRef.current += 1;
+      if (pairTimerRef.current !== null) {
+        clearTimeout(pairTimerRef.current);
+        pairTimerRef.current = null;
+      }
       const el = audioRef.current;
       if (el) {
         el.onended = null;
@@ -132,7 +149,7 @@ export function PhrasebookDrawer({
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = accent.languageCode;
-      utterance.rate = 0.94;
+      utterance.rate = speechSpeed === "slow" ? 0.78 : 0.94;
       const voices = window.speechSynthesis.getVoices();
       const match =
         voices.find(
@@ -164,13 +181,6 @@ export function PhrasebookDrawer({
 
     stopPlayback();
     const seq = playbackSeqRef.current;
-
-    if (!usingNaturalVoice) {
-      playBrowserFallback(item.id, item.phrase, seq);
-      return;
-    }
-
-    const cacheKey = `${accentId}:${item.phrase.trim().toLowerCase()}`;
     const el = getAudioElement();
 
     const playUrl = (url: string) => {
@@ -183,16 +193,61 @@ export function PhrasebookDrawer({
           playBrowserFallback(item.id, item.phrase, seq);
         }
       };
-      el.src = url;
       setLoadingId(null);
       setPlayingId(item.id);
-      void el.play().catch(() => {
+      void playElementUrl(el, url, playbackRate).catch(() => {
         if (seq === playbackSeqRef.current) {
           playBrowserFallback(item.id, item.phrase, seq);
         }
       });
     };
 
+    // 1. Instant offline multi-accent playback for saved drills, pairs, upgrades & shadowing lines
+    const offlineUrls = findOfflineClipsForPhrase(accentId, item.phrase);
+    if (offlineUrls.length === 1) {
+      setPlayingId(item.id);
+      const resolved = await resolveCachedAudioUrl(offlineUrls[0], 4000);
+      if (seq !== playbackSeqRef.current) return;
+      if (resolved) {
+        playUrl(resolved);
+        return;
+      }
+    } else if (offlineUrls.length === 2) {
+      setPlayingId(item.id);
+      const [firstRes, secondRes] = await Promise.all([
+        resolveCachedAudioUrl(offlineUrls[0], 4000),
+        resolveCachedAudioUrl(offlineUrls[1], 4000),
+      ]);
+      if (seq !== playbackSeqRef.current) return;
+      if (firstRes && secondRes) {
+        el.onended = () => {
+          if (seq !== playbackSeqRef.current) return;
+          pairTimerRef.current = setTimeout(() => {
+            pairTimerRef.current = null;
+            if (seq !== playbackSeqRef.current) return;
+            playUrl(secondRes);
+          }, speechSpeed === "slow" ? 550 : 350);
+        };
+        el.onerror = () => {
+          if (seq === playbackSeqRef.current) {
+            playBrowserFallback(item.id, item.phrase, seq);
+          }
+        };
+        void playElementUrl(el, firstRes, playbackRate).catch(() => {
+          if (seq === playbackSeqRef.current) {
+            playBrowserFallback(item.id, item.phrase, seq);
+          }
+        });
+        return;
+      }
+    }
+
+    if (!usingNaturalVoice) {
+      playBrowserFallback(item.id, item.phrase, seq);
+      return;
+    }
+
+    const cacheKey = `${accentId}:${item.phrase.trim().toLowerCase()}`;
     const cachedUrl = blobCacheRef.current.get(cacheKey);
     if (cachedUrl) {
       playUrl(cachedUrl);
@@ -202,6 +257,7 @@ export function PhrasebookDrawer({
     // Prime persistent HTMLAudioElement synchronously inside the user tap so mobile browsers allow playback after fetch
     el.onended = null;
     el.onerror = null;
+    el.dataset.resolvedUrl = "";
     el.src = SILENT_WAV_DATA_URI;
     void el
       .play()

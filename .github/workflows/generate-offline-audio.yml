@@ -1,9 +1,6 @@
 name: Generate Offline Voice Clips
 
 on:
-  schedule:
-    # Daily at 08:10 UTC = 4:10 PM PH time (shortly after Midnight Pacific Free-Tier reset)
-    - cron: "10 8 * * *"
   workflow_dispatch:
 
 permissions:

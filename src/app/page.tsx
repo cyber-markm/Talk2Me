@@ -1207,6 +1207,7 @@ export default function HomePage() {
         <PhrasebookDrawer
           items={phrasebook}
           accentId={config.accentId}
+          speechSpeed={speechSpeed}
           apiConfigured={apiConfigured}
           isOnline={isOnline}
           onToggleMastered={(id) => {

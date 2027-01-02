@@ -26,6 +26,13 @@ import {
   resolveCachedAudioUrl,
 } from "@/lib/offline-audio-player";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
+import { playSuccessChime } from "@/lib/sound-fx";
+import {
+  createSpeechCheckSession,
+  isSpeechCheckSupported,
+  scoreSpokenMatch,
+  type SpeechCheckResult,
+} from "@/lib/speech-check";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 interface SoundDrillsStageProps {
@@ -70,8 +77,16 @@ export function SoundDrillsStage({
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [micLevel, setMicLevel] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
+  const [speechCheckSupported, setSpeechCheckSupported] = useState(false);
+  const [isCheckingSpeech, setIsCheckingSpeech] = useState(false);
+  const [speechResult, setSpeechResult] = useState<SpeechCheckResult | null>(
+    null
+  );
+  const [speechCheckError, setSpeechCheckError] = useState<string | null>(null);
   const [loadingItemKey, setLoadingItemKey] = useState<string | null>(null);
   const [playingItemKey, setPlayingItemKey] = useState<string | null>(null);
+
+  const speechCheckRef = useRef<{ stop: () => void } | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -170,10 +185,23 @@ export function SoundDrillsStage({
     setIsRecording(false);
   };
 
+  const stopSpeechCheck = () => {
+    if (speechCheckRef.current) {
+      speechCheckRef.current.stop();
+      speechCheckRef.current = null;
+    }
+    setIsCheckingSpeech(false);
+  };
+
+  useEffect(() => {
+    setSpeechCheckSupported(isSpeechCheckSupported());
+  }, []);
+
   useEffect(() => {
     const cache = blobCacheRef.current;
     return () => {
       stopPlayback();
+      stopSpeechCheck();
       if (toastTimerRef.current !== null) {
         clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
@@ -521,8 +549,41 @@ export function SoundDrillsStage({
   const handleSelectDeck = (index: number) => {
     stopPlayback();
     stopRecording();
+    stopSpeechCheck();
+    setSpeechResult(null);
+    setSpeechCheckError(null);
     clearAudioUrl();
     setDeckIndex(index);
+  };
+
+  const handleCheckClarity = () => {
+    if (isCheckingSpeech) {
+      stopSpeechCheck();
+      return;
+    }
+    stopPlayback();
+    stopRecording();
+    stopSpeechCheck();
+    setSpeechResult(null);
+    setSpeechCheckError(null);
+    const session = createSpeechCheckSession(accent.languageCode, {
+      onResult: (transcript) => {
+        const res = scoreSpokenMatch(activeDeck.practiceSentence, transcript);
+        setSpeechResult(res);
+        if (res.passed) playSuccessChime();
+      },
+      onError: (msg) => {
+        setSpeechCheckError(msg);
+      },
+      onEnd: () => {
+        speechCheckRef.current = null;
+        setIsCheckingSpeech(false);
+      },
+    });
+    if (session) {
+      speechCheckRef.current = session;
+      setIsCheckingSpeech(true);
+    }
   };
 
   const handleChangeSpeed = (mode: "normal" | "slow") => {
@@ -918,7 +979,10 @@ export function SoundDrillsStage({
             {!isRecording ? (
               <button
                 type="button"
-                onClick={startRecording}
+                onClick={() => {
+                  stopSpeechCheck();
+                  void startRecording();
+                }}
                 className="gold-shimmer inline-flex items-center gap-2 rounded-xl bg-[#0B162C] px-5 py-2.5 text-xs font-extrabold text-[#F6F3EC] shadow-xs transition hover:bg-[#132242] dark:bg-[#D8BE82] dark:text-[#060B17] dark:hover:bg-[#E5D09B] sm:text-sm"
               >
                 <Mic className="h-4 w-4" />
@@ -935,6 +999,25 @@ export function SoundDrillsStage({
               </button>
             )}
 
+            {speechCheckSupported && !isRecording && (
+              <button
+                type="button"
+                onClick={handleCheckClarity}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
+                  isCheckingSpeech
+                    ? "border-rose-400 bg-rose-600 text-white hover:bg-rose-700"
+                    : "border-[#E2DCD0] bg-white text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+                }`}
+              >
+                <CheckCircle2 className="h-4 w-4 text-current" />
+                {isCheckingSpeech
+                  ? "Listening..."
+                  : speechResult
+                    ? "Check Again"
+                    : "Check Clarity"}
+              </button>
+            )}
+
             {isRecording && (
               <div className="flex items-center gap-2 rounded-full border border-[#E6E0D3] bg-white px-3 py-1.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
@@ -947,6 +1030,38 @@ export function SoundDrillsStage({
               </div>
             )}
           </div>
+
+          {speechCheckError && (
+            <p className="rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#6B5016] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/10 dark:text-[#E2CB92]">
+              {speechCheckError}
+            </p>
+          )}
+
+          {speechResult && (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
+                speechResult.passed
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-100"
+                  : "border-[#DEC994] bg-[#FBF6E8] text-[#0B1324] dark:border-[#C9A962]/35 dark:bg-[#C9A962]/10 dark:text-[#F4F2EC]"
+              }`}
+            >
+              <p className="font-extrabold">
+                {speechResult.passed
+                  ? `Clear! ${speechResult.matchPct}% match`
+                  : `${speechResult.matchPct}% match — try once more`}
+              </p>
+              <p className="mt-0.5 opacity-90">
+                Heard: &ldquo;{speechResult.heard}&rdquo;
+                {!speechResult.passed && speechResult.missedWords.length > 0 && (
+                  <>
+                    {" "}
+                    · Watch:{" "}
+                    <strong>{speechResult.missedWords.join(", ")}</strong>
+                  </>
+                )}
+              </p>
+            </div>
+          )}
 
           {recordedUrl && (
             <div className="pt-1">
