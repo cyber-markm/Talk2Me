@@ -6,13 +6,16 @@ import {
   ArrowRight,
   Award,
   CalendarDays,
+  Check,
   CheckCircle2,
   Clock,
   Globe2,
   Play,
+  Share2,
   Trophy,
 } from "lucide-react";
 import { getAccentById } from "@/lib/accents";
+import { shareTalk2MeApp } from "@/lib/share-app";
 import { playTapChime } from "@/lib/sound-fx";
 import {
   PROGRAM_WEEKS,
@@ -49,6 +52,18 @@ export function ThirtyDayStage({
   const accent = getAccentById(accentId);
   const initialDay = getNextProgramDay(completedDays);
   const [selectedDayNum, setSelectedDayNum] = useState<number>(initialDay);
+  const [shareState, setShareState] = useState<null | "shared" | "copied">(null);
+
+  const handleShareMilestone = async (day: number, badge: string) => {
+    playTapChime();
+    const res = await shareTalk2MeApp(
+      `I'm on Day ${day} (${badge}) of Talk2Me's free 30-Day Offline English Program!`
+    );
+    if (res === "shared" || res === "copied") {
+      setShareState(res);
+      window.setTimeout(() => setShareState(null), 2200);
+    }
+  };
 
   const completedSet = new Set(completedDays);
   const selectedDay =
@@ -284,18 +299,42 @@ export function ThirtyDayStage({
 
         {/* Milestone Callout */}
         {selectedDay.milestoneBadge && (
-          <div className="flex items-center gap-3 rounded-2xl border border-[#DEC994] bg-[#FBF6E8] p-3.5 dark:border-[#C9A962]/40 dark:bg-[#C9A962]/10">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B162C] text-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17]">
-              <Trophy className="h-5 w-5" />
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DEC994] bg-[#FBF6E8] p-3.5 dark:border-[#C9A962]/40 dark:bg-[#C9A962]/10">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B162C] text-[#D8BE82] dark:bg-[#D8BE82] dark:text-[#060B17]">
+                <Trophy className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
+                  Week {selectedDay.week} Milestone
+                </p>
+                <p className="text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
+                  {selectedDay.milestoneBadge}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8C6B23] dark:text-[#D8BE82]">
-                Week {selectedDay.week} Milestone
-              </p>
-              <p className="text-sm font-extrabold text-[#0B1324] dark:text-[#F4F2EC]">
-                {selectedDay.milestoneBadge}
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                void handleShareMilestone(
+                  selectedDay.day,
+                  selectedDay.milestoneBadge ?? "Milestone"
+                )
+              }
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#DEC994] bg-white px-3 py-1.5 text-xs font-bold text-[#7A5B1A] transition hover:border-[#C29F52] dark:border-[#C9A962]/40 dark:bg-[#101B33] dark:text-[#E2CB92]"
+            >
+              {shareState ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  {shareState === "shared" ? "Shared!" : "Copied!"}
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share
+                </>
+              )}
+            </button>
           </div>
         )}
 

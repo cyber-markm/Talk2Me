@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Heart, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Heart, Share2, X } from "lucide-react";
+import { shareTalk2MeApp } from "@/lib/share-app";
 import { SUPPORT_CONFIG } from "@/lib/support";
 
 interface SupportModalProps {
@@ -10,6 +11,15 @@ interface SupportModalProps {
 
 export function SupportModal({ onClose }: SupportModalProps) {
   const [copied, setCopied] = useState(false);
+  const [shareState, setShareState] = useState<null | "shared" | "copied">(null);
+
+  const handleShareApp = async () => {
+    const result = await shareTalk2MeApp();
+    if (result === "shared" || result === "copied") {
+      setShareState(result);
+      window.setTimeout(() => setShareState(null), 2200);
+    }
+  };
 
   const handleCopyGcash = async () => {
     if (!SUPPORT_CONFIG.gcashNumber) return;
@@ -77,6 +87,23 @@ export function SupportModal({ onClose }: SupportModalProps) {
           <p className="text-center text-[11px] font-medium text-slate-500 dark:text-slate-400">
             {displayHost}
           </p>
+          <button
+            type="button"
+            onClick={handleShareApp}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#E2DCD0] bg-white px-5 py-2.5 text-xs font-extrabold text-[#0B1324] transition hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60 sm:text-sm"
+          >
+            {shareState ? (
+              <>
+                <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                {shareState === "shared" ? "Shared!" : "Link Copied!"}
+              </>
+            ) : (
+              <>
+                <Share2 className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+                Share Talk2Me with a Friend
+              </>
+            )}
+          </button>
         </div>
 
         {/* Optional GCash Card */}

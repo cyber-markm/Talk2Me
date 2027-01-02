@@ -179,7 +179,8 @@ export type AppView =
   | "phrase-upgrades"
   | "shadowing"
   | "quiz"
-  | "thirty-day";
+  | "thirty-day"
+  | "no-freeze";
 
 export interface UserPreferences {
   goal: "interview" | "work" | "everyday";

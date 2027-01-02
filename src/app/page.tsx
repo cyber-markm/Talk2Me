@@ -19,6 +19,7 @@ import { ConsentModal } from "@/components/ConsentModal";
 import { DailyWarmupModal } from "@/components/DailyWarmupModal";
 import { FeedbackCard } from "@/components/FeedbackCard";
 import { HistoryList } from "@/components/HistoryList";
+import { NoFreezeStage } from "@/components/NoFreezeStage";
 import { OfflineInterviewStage } from "@/components/OfflineInterviewStage";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { PhraseUpgradesStage } from "@/components/PhraseUpgradesStage";
@@ -915,6 +916,10 @@ export default function HomePage() {
               setReturnView(null);
               setView("quiz");
             }}
+            onOpenNoFreeze={() => {
+              setReturnView(null);
+              setView("no-freeze");
+            }}
             onOpenThirtyDay={() => {
               setReturnView(null);
               setView("thirty-day");
@@ -944,6 +949,16 @@ export default function HomePage() {
               setReturnView(null);
               setView("setup");
             }}
+          />
+        )}
+
+        {view === "no-freeze" && (
+          <NoFreezeStage
+            accentId={config.accentId}
+            onBack={handleBackFromSubView}
+            onCompleteChallenge={(secs) =>
+              rewardPractice("speak", 40, `No-Freeze (${secs}s)!`, secs >= 30)
+            }
           />
         )}
 

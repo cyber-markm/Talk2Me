@@ -23,6 +23,7 @@ import {
   Mic,
   Search,
   Square,
+  Timer,
   Tv,
   Volume2,
   WifiOff,
@@ -85,6 +86,7 @@ interface SetupPanelProps {
   onOpenPhraseUpgrades: () => void;
   onOpenShadowing: () => void;
   onOpenQuiz: () => void;
+  onOpenNoFreeze: () => void;
   onOpenThirtyDay: () => void;
   onOpenWarmup: () => void;
   warmupDoneToday: boolean;
@@ -141,6 +143,7 @@ export function SetupPanel({
   onOpenPhraseUpgrades,
   onOpenShadowing,
   onOpenQuiz,
+  onOpenNoFreeze,
   onOpenThirtyDay,
   onOpenWarmup,
   warmupDoneToday,
@@ -1365,6 +1368,12 @@ export function SetupPanel({
               desc: "Record answers anytime, no internet.",
               icon: Briefcase,
               onClick: onOpenOfflineInterview,
+            },
+            {
+              title: "60s No-Freeze",
+              desc: "Speak nonstop & beat the mental blank.",
+              icon: Timer,
+              onClick: onOpenNoFreeze,
             },
           ].map((card) => {
             const Icon = card.icon;
