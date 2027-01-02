@@ -29,10 +29,10 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { ACCENTS, getAccentById, type AccentOption } from "@/lib/accents";
+import { ACCENTS, getAccentById } from "@/lib/accents";
 import {
   playElementUrl,
-  resolveCachedAudioUrl,
+  resolveCachedAudioUrlWithRetry,
 } from "@/lib/offline-audio-player";
 import offlineAudioManifest from "@/lib/offline-audio-manifest.json";
 import { FeedbackSection } from "@/components/FeedbackSection";
@@ -232,13 +232,6 @@ export function SetupPanel({
         // ignore if not ready
       }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     setPreviewingAccentId(null);
     setLoadingAccentId(null);
   };
@@ -255,54 +248,10 @@ export function SetupPanel({
         el.removeAttribute("src");
         previewAudioRef.current = null;
       }
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
-      }
       cache.forEach((url) => URL.revokeObjectURL(url));
       cache.clear();
     };
   }, []);
-
-  const playBrowserFallback = (accent: AccentOption, seq: number) => {
-    if (seq !== previewSeqRef.current) return;
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setLoadingAccentId(null);
-      setPreviewingAccentId(null);
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(accent.previewLine);
-      utterance.lang = accent.languageCode;
-      utterance.rate = speechSpeed === "slow" ? 0.8 : 0.95;
-      const voices = window.speechSynthesis.getVoices();
-      const exact = voices.find((v) =>
-        v.lang.toLowerCase().startsWith(accent.languageCode.toLowerCase())
-      );
-      const english = voices.find((v) =>
-        v.lang.toLowerCase().startsWith("en-")
-      );
-      if (exact || english) utterance.voice = exact ?? english ?? null;
-      utterance.onend = () => {
-        if (seq === previewSeqRef.current) setPreviewingAccentId(null);
-      };
-      utterance.onerror = () => {
-        if (seq === previewSeqRef.current) setPreviewingAccentId(null);
-      };
-      setLoadingAccentId(null);
-      setPreviewingAccentId(accent.id);
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      if (seq === previewSeqRef.current) {
-        setLoadingAccentId(null);
-        setPreviewingAccentId(null);
-      }
-    }
-  };
 
   const handlePreviewAccent = async (accentId: AccentId) => {
     if (previewingAccentId === accentId || loadingAccentId === accentId) {
@@ -312,7 +261,6 @@ export function SetupPanel({
     stopPreview();
     const seq = previewSeqRef.current;
 
-    const accent = ACCENTS.find((a) => a.id === accentId) ?? ACCENTS[0];
     const el = getPreviewAudioElement();
     const rate = speechSpeed === "slow" ? 0.82 : 1;
 
@@ -322,19 +270,28 @@ export function SetupPanel({
         if (seq === previewSeqRef.current) setPreviewingAccentId(null);
       };
       el.onerror = () => {
-        if (seq === previewSeqRef.current) playBrowserFallback(accent, seq);
+        if (seq === previewSeqRef.current) {
+          setLoadingAccentId(null);
+          setPreviewingAccentId(null);
+        }
       };
       setLoadingAccentId(null);
       setPreviewingAccentId(accentId);
       void playElementUrl(el, url, rate).catch(() => {
-        if (seq === previewSeqRef.current) playBrowserFallback(accent, seq);
+        if (seq === previewSeqRef.current) {
+          setLoadingAccentId(null);
+          setPreviewingAccentId(null);
+        }
       });
     };
 
     const staticAccentUrl = OFFLINE_ACCENTS[accentId];
     if (staticAccentUrl) {
       setLoadingAccentId(accentId);
-      const resolved = await resolveCachedAudioUrl(staticAccentUrl, 4000);
+      const resolved = await resolveCachedAudioUrlWithRetry(
+        staticAccentUrl,
+        8000
+      );
       if (seq !== previewSeqRef.current) return;
       if (resolved) {
         playResolved(resolved);
@@ -343,7 +300,8 @@ export function SetupPanel({
     }
 
     if (!isOnline || apiConfigured === false) {
-      playBrowserFallback(accent, seq);
+      setLoadingAccentId(null);
+      setPreviewingAccentId(null);
       return;
     }
 
@@ -369,7 +327,7 @@ export function SetupPanel({
 
     setLoadingAccentId(accentId);
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 5500);
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
     try {
       const res = await fetch(
         `/api/accent-preview?accent=${encodeURIComponent(accentId)}`,
@@ -381,7 +339,10 @@ export function SetupPanel({
       previewBlobCacheRef.current.set(accentId, url);
       playResolved(url);
     } catch {
-      playBrowserFallback(accent, seq);
+      if (seq === previewSeqRef.current) {
+        setLoadingAccentId(null);
+        setPreviewingAccentId(null);
+      }
     } finally {
       window.clearTimeout(timeoutId);
     }

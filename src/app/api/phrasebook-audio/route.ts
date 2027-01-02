@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { resolvePrimaryAccentVoice } from "@/lib/accent-voices";
 import { getAccentById } from "@/lib/accents";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { sanitizeText, validateAccentId } from "@/lib/validation";
@@ -26,9 +27,13 @@ function saveToCache(key: string, value: CachedPhraseAudio) {
 }
 
 export async function POST(request: Request) {
-  let body: { phrase?: unknown; accentId?: unknown };
+  let body: { phrase?: unknown; accentId?: unknown; tone?: unknown };
   try {
-    body = (await request.json()) as { phrase?: unknown; accentId?: unknown };
+    body = (await request.json()) as {
+      phrase?: unknown;
+      accentId?: unknown;
+      tone?: unknown;
+    };
   } catch {
     return NextResponse.json(
       { error: "Invalid request body." },
@@ -44,8 +49,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const tone = body?.tone === "question" ? "question" : "phrase";
   const accentId = validateAccentId(body?.accentId);
-  const cacheKey = `${accentId}:${phrase.toLowerCase()}`;
+  const cacheKey = `${accentId}:${tone}:${phrase.toLowerCase()}`;
   const cached = phraseAudioCache.get(cacheKey);
   if (cached) {
     return new NextResponse(Buffer.from(cached.bytes), {
@@ -77,14 +83,21 @@ export async function POST(request: Request) {
   }
 
   const accent = getAccentById(accentId);
-  const style = `${accent.previewStyle}; clear, natural, friendly pronunciation for an English learner`;
+  const style =
+    tone === "question"
+      ? `${accent.previewStyle}; warm, genuinely curious human interviewer asking a candidate this question face-to-face with natural pitch inflection, gentle pauses, and encouraging warmth — never stiff, flat, or robotic`
+      : `${accent.previewStyle}; speaking directly to a friend with genuine warmth, natural pitch inflection, and expressive everyday rhythm — never robotic, flat, or textbook-stiff`;
 
-  const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
+  const ttsModels = [
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts",
+  ] as const;
   try {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: { apiVersion: "v1beta" },
     });
+    const voice = await resolvePrimaryAccentVoice(ai, accent);
 
     let audioData: string | undefined;
     let mimeType = "audio/wav";
@@ -117,14 +130,14 @@ export async function POST(request: Request) {
             generation_config: {
               speech_config: [
                 {
-                  voice: accent.fallbackVoice,
+                  voice,
                   language: accent.languageCode,
                 },
               ],
             },
             api_version: "v1beta",
           },
-          { maxRetries: 0, timeout_ms: 4500 }
+          { maxRetries: 0, timeout_ms: 7500 }
         );
 
         if (interaction.output_audio?.data) {

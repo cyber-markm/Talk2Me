@@ -6,15 +6,28 @@ import {
   ArrowRight,
   CheckCircle2,
   Lightbulb,
+  Loader2,
   Mic,
   Square,
+  Volume2,
   WifiOff,
 } from "lucide-react";
+import { AccentSwitcherPill } from "@/components/AccentSwitcherPill";
+import { playElementUrl } from "@/lib/offline-audio-player";
 import { getOfflineDeck } from "@/lib/offline-interviews";
 import { INTERVIEW_TRACKS } from "@/lib/scenarios";
+import type { AccentId } from "@/lib/types";
+
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 
 interface OfflineInterviewStageProps {
   initialTrackId?: string;
+  accentId: AccentId;
+  onSelectAccent: (accentId: AccentId) => void;
+  speechSpeed: "normal" | "slow";
+  isOnline: boolean;
+  apiConfigured: boolean | null;
   onBack: () => void;
   onPracticeComplete: () => void;
 }
@@ -27,6 +40,11 @@ function formatSeconds(total: number): string {
 
 export function OfflineInterviewStage({
   initialTrackId = "general-hr",
+  accentId,
+  onSelectAccent,
+  speechSpeed,
+  isOnline,
+  apiConfigured,
   onBack,
   onPracticeComplete,
 }: OfflineInterviewStageProps) {
@@ -38,6 +56,9 @@ export function OfflineInterviewStage({
   const [micLevel, setMicLevel] = useState(0);
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioNotice, setAudioNotice] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
 
   const deck = useMemo(() => getOfflineDeck(trackId), [trackId]);
@@ -50,6 +71,29 @@ export function OfflineInterviewStage({
   const ctxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const urlRef = useRef<string | null>(null);
+  const qAudioRef = useRef<HTMLAudioElement | null>(null);
+  const qBlobCacheRef = useRef<Map<string, string>>(new Map());
+  const qSeqRef = useRef(0);
+
+  const usingNaturalVoice = isOnline && apiConfigured !== false;
+  const playbackRate = speechSpeed === "slow" ? 0.82 : 1.0;
+
+  const stopQuestionAudio = useCallback(() => {
+    qSeqRef.current += 1;
+    const el = qAudioRef.current;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+      try {
+        el.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    setAudioLoading(false);
+    setAudioPlaying(false);
+  }, []);
 
   const clearUrl = useCallback(() => {
     if (urlRef.current) {
@@ -80,7 +124,19 @@ export function OfflineInterviewStage({
   }, []);
 
   useEffect(() => {
+    const cache = qBlobCacheRef.current;
     return () => {
+      qSeqRef.current += 1;
+      const el = qAudioRef.current;
+      if (el) {
+        el.onended = null;
+        el.onerror = null;
+        el.pause();
+        el.removeAttribute("src");
+        qAudioRef.current = null;
+      }
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
       if (recorderRef.current && recorderRef.current.state !== "inactive") {
         recorderRef.current.onstop = null;
         try {
@@ -93,6 +149,97 @@ export function OfflineInterviewStage({
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     };
   }, [stopHardware]);
+
+  const handleHearQuestion = async () => {
+    if (audioPlaying || audioLoading) {
+      stopQuestionAudio();
+      return;
+    }
+    stopRecording();
+    stopQuestionAudio();
+    setAudioNotice(null);
+
+    if (!usingNaturalVoice) {
+      setAudioNotice(
+        "Connect online to hear the interviewer's natural voice — recording works 100% offline."
+      );
+      return;
+    }
+
+    const seq = qSeqRef.current;
+    if (!qAudioRef.current) {
+      const created = new Audio();
+      created.preload = "auto";
+      created.setAttribute("playsinline", "");
+      qAudioRef.current = created;
+    }
+    const el = qAudioRef.current;
+
+    const clearAudio = () => {
+      if (seq === qSeqRef.current) {
+        setAudioLoading(false);
+        setAudioPlaying(false);
+      }
+    };
+
+    const playUrl = (url: string) => {
+      if (seq !== qSeqRef.current) return;
+      el.onended = clearAudio;
+      el.onerror = clearAudio;
+      setAudioLoading(false);
+      setAudioPlaying(true);
+      void playElementUrl(el, url, playbackRate).catch(clearAudio);
+    };
+
+    const cacheKey = `${accentId}:question:${current.question.trim().toLowerCase()}`;
+    const cachedUrl = qBlobCacheRef.current.get(cacheKey);
+    if (cachedUrl) {
+      playUrl(cachedUrl);
+      return;
+    }
+
+    el.onended = null;
+    el.onerror = null;
+    el.dataset.resolvedUrl = "";
+    el.src = SILENT_WAV_DATA_URI;
+    void el
+      .play()
+      .then(() => {
+        if (seq === qSeqRef.current && el.src === SILENT_WAV_DATA_URI) {
+          el.pause();
+          el.currentTime = 0;
+        }
+      })
+      .catch(() => {});
+
+    setAudioLoading(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch("/api/phrasebook-audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phrase: current.question,
+          accentId,
+          tone: "question",
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error("Audio unavailable");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      qBlobCacheRef.current.set(cacheKey, url);
+      playUrl(url);
+    } catch {
+      clearAudio();
+      setAudioNotice(
+        "Couldn't load the interviewer voice right now — please try again."
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  };
 
   const stopRecording = useCallback(() => {
     setIsRecording(false);
@@ -188,6 +335,8 @@ export function OfflineInterviewStage({
   };
 
   const changeTrack = (nextTrackId: string) => {
+    stopQuestionAudio();
+    setAudioNotice(null);
     stopRecording();
     clearUrl();
     setTrackId(nextTrackId);
@@ -196,6 +345,8 @@ export function OfflineInterviewStage({
   };
 
   const goQuestion = (delta: number) => {
+    stopQuestionAudio();
+    setAudioNotice(null);
     stopRecording();
     clearUrl();
     setElapsed(0);
@@ -263,10 +414,20 @@ export function OfflineInterviewStage({
           All Modes
         </button>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
-          <WifiOff className="h-3.5 w-3.5" />
-          Works 100% Offline
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <AccentSwitcherPill
+            accentId={accentId}
+            onSelectAccent={(next) => {
+              stopQuestionAudio();
+              setAudioNotice(null);
+              onSelectAccent(next);
+            }}
+          />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-3 py-1 text-xs font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/12 dark:text-[#E2CB92]">
+            <WifiOff className="h-3.5 w-3.5" />
+            Works 100% Offline
+          </span>
+        </div>
       </div>
 
       {/* Track selector */}
@@ -343,6 +504,12 @@ export function OfflineInterviewStage({
           </p>
         )}
 
+        {audioNotice && (
+          <p className="rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#6B5016] dark:border-[#C9A962]/30 dark:bg-[#C9A962]/10 dark:text-[#E2CB92]">
+            {audioNotice}
+          </p>
+        )}
+
         {/* Record & replay controls */}
         <div className="flex flex-wrap items-center gap-3">
           {!isRecording ? (
@@ -364,6 +531,29 @@ export function OfflineInterviewStage({
               Stop Recording
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => void handleHearQuestion()}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-3 text-xs font-bold transition sm:text-sm ${
+              audioPlaying || audioLoading
+                ? "border-[#C29F52] bg-[#FBF6E8] text-[#7A5B1A] dark:border-[#C9A962] dark:bg-[#14223E] dark:text-[#E2CB92]"
+                : "border-[#E2DCD0] bg-white text-[#0B1324] hover:border-[#C29F52] dark:border-[#1E2B45] dark:bg-[#0C1426] dark:text-[#F4F2EC] dark:hover:border-[#C9A962]/60"
+            }`}
+          >
+            {audioLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#8C6B23] dark:text-[#D8BE82]" />
+            ) : audioPlaying ? (
+              <Square className="h-3.5 w-3.5 fill-current text-[#8C6B23] dark:text-[#D8BE82]" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
+            )}
+            {audioLoading
+              ? "Loading..."
+              : audioPlaying
+                ? "Stop"
+                : "Hear Question"}
+          </button>
 
           {isRecording && (
             <div className="flex items-center gap-2 rounded-full border border-[#E6E0D3] bg-[#F9F7F2] px-3 py-1.5 dark:border-[#1E2B45] dark:bg-[#080F1E]">

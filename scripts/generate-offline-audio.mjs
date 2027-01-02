@@ -77,35 +77,35 @@ const DRILL_DECKS = [
   {
     id: "p-vs-f",
     ttsStyleCue:
-      "warm, natural native English pronunciation coach, clearly contrasting the popped P sound and airy F sound",
+      "warm, encouraging, emotionally alive native English pronunciation coach, smiling tone with clear contrast between the popped P sound and airy F sound — never flat or robotic",
     words: ["pin", "fin", "pat", "fat", "cup", "cuff", "copy", "coffee", "past", "fast"],
     sentence: "Please pass the fresh coffee cup before five.",
   },
   {
     id: "b-vs-v",
     ttsStyleCue:
-      "warm, natural native English pronunciation coach, clearly contrasting the closed-lip B sound and vibrating V sound",
+      "warm, encouraging, emotionally alive native English pronunciation coach, smiling tone with clear contrast between the closed-lip B sound and vibrating V sound — never flat or robotic",
     words: ["berry", "very", "boat", "vote", "best", "vest", "ban", "van", "base", "vase"],
     sentence: "We booked a very convenient van for the big event.",
   },
   {
     id: "th-sounds",
     ttsStyleCue:
-      "warm, natural native English pronunciation coach, clearly articulating soft and voiced TH sounds versus S, T, and D",
+      "warm, encouraging, emotionally alive native English pronunciation coach, gentle expressive delivery clearly articulating soft and voiced TH sounds versus S, T, and D — never flat or robotic",
     words: ["think", "sink", "three", "tree", "thank", "tank", "they", "day", "breathe", "breed"],
     sentence: "Thank you for thinking through these three things with me.",
   },
   {
     id: "short-long-vowels",
     ttsStyleCue:
-      "warm, natural native English pronunciation coach, clearly contrasting the quick short vowel and stretched long vowel",
+      "warm, encouraging, emotionally alive native English pronunciation coach, lively natural inflection contrasting quick short vowels and stretched long vowels — never flat or robotic",
     words: ["live", "leave", "ship", "sheep", "sit", "seat", "full", "fool", "bit", "beat"],
     sentence: "Please take a seat — we leave in ten minutes to see the ship.",
   },
   {
     id: "word-endings",
     ttsStyleCue:
-      "warm, natural native English pronunciation coach, clearly pronouncing final -ed, -t, and -s word endings naturally",
+      "warm, encouraging, emotionally alive native English pronunciation coach, warm natural cadence clearly pronouncing final -ed, -t, and -s endings — never flat or robotic",
     words: ["work", "worked", "ask", "asked", "help", "helped", "guest", "guests", "cost", "costs"],
     sentence: "She asked the guests if the fixed costs worked for them.",
   },
@@ -118,7 +118,8 @@ const ACCENTS = [
     fallbackVoice: "Sulafat",
     previewLine:
       "Hey! Ready to practice some real American English? Just relax and chat with me like a friend.",
-    previewStyle: "warm, relaxed, natural American conversational tone",
+    previewStyle:
+      "genuinely warm, upbeat, smiling, emotionally expressive American friend chatting naturally with dynamic pitch and rhythm — never flat, monotone, or robotic",
   },
   {
     id: "uk",
@@ -126,7 +127,8 @@ const ACCENTS = [
     fallbackVoice: "Aoede",
     previewLine:
       "Hello there! Fancy a quick chat in natural British English? Take your time, no pressure at all.",
-    previewStyle: "warm, friendly, natural Southern British conversational tone",
+    previewStyle:
+      "warm, friendly, lively, emotionally expressive Southern British speaker chatting directly to a friend with natural rise-and-fall intonation — never stiff, flat, or robotic",
   },
   {
     id: "au",
@@ -134,7 +136,8 @@ const ACCENTS = [
     fallbackVoice: "Achird",
     previewLine:
       "Hey, how are you going? Let's have a relaxed Aussie chat — no worries if you make mistakes.",
-    previewStyle: "friendly, laid-back, genuine Australian conversational tone",
+    previewStyle:
+      "genuinely friendly, relaxed, smiling, emotionally expressive Australian speaker chatting naturally with warm everyday inflection — never cartoonish, flat, or robotic",
   },
   {
     id: "ca",
@@ -142,7 +145,8 @@ const ACCENTS = [
     fallbackVoice: "Callirrhoe",
     previewLine:
       "Hi there! Sounds great to practice together — let's keep things friendly, clear, and easygoing.",
-    previewStyle: "warm, polite, approachable Canadian conversational tone",
+    previewStyle:
+      "genuinely warm, reassuring, smiling, emotionally expressive Canadian friend speaking naturally with lively cadence — never stiff, flat, or robotic",
   },
   {
     id: "neutral",
@@ -150,7 +154,8 @@ const ACCENTS = [
     fallbackVoice: "Fola",
     previewLine:
       "Hello! Let's practice clear, natural English you can use comfortably with anyone around the world.",
-    previewStyle: "warm, clear, confident neutral international English tone",
+    previewStyle:
+      "warm, encouraging, clear, emotionally expressive neutral international English speaker talking directly to a colleague — never robotic, flat, or monotone",
   },
 ];
 

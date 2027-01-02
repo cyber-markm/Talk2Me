@@ -1010,6 +1010,7 @@ export default function HomePage() {
         {view === "thirty-day" && (
           <ThirtyDayStage
             accentId={config.accentId}
+            onSelectAccent={handleSelectAccent}
             completedDays={completedProgramDays}
             nativeLanguage={resolveNativeLanguage(config)}
             onToggleDayComplete={handleToggleProgramDayComplete}
@@ -1034,6 +1035,7 @@ export default function HomePage() {
         {view === "quiz" && (
           <QuizGameStage
             accentId={config.accentId}
+            onSelectAccent={handleSelectAccent}
             speechSpeed={speechSpeed}
             onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
@@ -1055,6 +1057,7 @@ export default function HomePage() {
         {view === "phrase-upgrades" && (
           <PhraseUpgradesStage
             accentId={config.accentId}
+            onSelectAccent={handleSelectAccent}
             speechSpeed={speechSpeed}
             onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
@@ -1073,6 +1076,11 @@ export default function HomePage() {
             initialTrackId={
               config.mode === "interview" ? config.scenarioId : "general-hr"
             }
+            accentId={config.accentId}
+            onSelectAccent={handleSelectAccent}
+            speechSpeed={speechSpeed}
+            isOnline={isOnline}
+            apiConfigured={apiConfigured}
             onBack={handleBackFromSubView}
             onPracticeComplete={() =>
               rewardPractice("speak", 60, "Interview Practice Done!")
@@ -1083,6 +1091,7 @@ export default function HomePage() {
         {view === "shadowing" && (
           <ShadowingStage
             accentId={config.accentId}
+            onSelectAccent={handleSelectAccent}
             speechSpeed={speechSpeed}
             onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
@@ -1099,6 +1108,7 @@ export default function HomePage() {
         {view === "sound-drills" && (
           <SoundDrillsStage
             accentId={config.accentId}
+            onSelectAccent={handleSelectAccent}
             speechSpeed={speechSpeed}
             onChangeSpeechSpeed={handleSelectSpeechSpeed}
             nativeLanguage={resolveNativeLanguage(config)}
@@ -1304,6 +1314,7 @@ export default function HomePage() {
         <PhrasebookDrawer
           items={phrasebook}
           accentId={config.accentId}
+          onSelectAccent={handleSelectAccent}
           speechSpeed={speechSpeed}
           apiConfigured={apiConfigured}
           isOnline={isOnline}

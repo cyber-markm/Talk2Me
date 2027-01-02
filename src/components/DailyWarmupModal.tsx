@@ -21,7 +21,7 @@ import {
 import {
   playElementUrl,
   prefetchAudioUrl,
-  resolveCachedAudioUrl,
+  resolveCachedAudioUrlWithRetry,
 } from "@/lib/offline-audio-player";
 import { markWarmupDoneToday } from "@/lib/local-progress";
 import { OFFLINE_INTERVIEW_DECKS } from "@/lib/offline-interviews";
@@ -111,13 +111,6 @@ export function DailyWarmupModal({
         // ignore
       }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     setPlayingPair(false);
     setSpeakingUpgrade(false);
   };
@@ -169,31 +162,12 @@ export function DailyWarmupModal({
     const leftUrl = getOfflineDrillWordUrl(accentId, deck.id, pair.left).url;
     const rightUrl = getOfflineDrillWordUrl(accentId, deck.id, pair.right).url;
 
-    const fallbackSpeak = () => {
-      if (seq !== seqRef.current) return;
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        setPlayingPair(false);
-        return;
-      }
-      try {
-        const u = new SpeechSynthesisUtterance(`${pair.left}. ... ${pair.right}.`);
-        u.lang = accent.languageCode;
-        u.rate = speechSpeed === "slow" ? 0.78 : 0.92;
-        u.onend = () => {
-          if (seq === seqRef.current) setPlayingPair(false);
-        };
-        u.onerror = () => {
-          if (seq === seqRef.current) setPlayingPair(false);
-        };
-        setPlayingPair(true);
-        window.speechSynthesis.speak(u);
-      } catch {
-        setPlayingPair(false);
-      }
+    const clearPlaying = () => {
+      if (seq === seqRef.current) setPlayingPair(false);
     };
 
     if (!leftUrl || !rightUrl) {
-      fallbackSpeak();
+      clearPlaying();
       return;
     }
 
@@ -206,12 +180,12 @@ export function DailyWarmupModal({
     const el = audioRef.current;
     setPlayingPair(true);
     void Promise.all([
-      resolveCachedAudioUrl(leftUrl, 4000),
-      resolveCachedAudioUrl(rightUrl, 4000),
+      resolveCachedAudioUrlWithRetry(leftUrl, 8000),
+      resolveCachedAudioUrlWithRetry(rightUrl, 8000),
     ]).then(([leftRes, rightRes]) => {
       if (seq !== seqRef.current) return;
       if (!leftRes || !rightRes) {
-        fallbackSpeak();
+        clearPlaying();
         return;
       }
       el.onended = () => {
@@ -219,15 +193,13 @@ export function DailyWarmupModal({
         pairTimerRef.current = setTimeout(() => {
           pairTimerRef.current = null;
           if (seq !== seqRef.current) return;
-          el.onended = () => {
-            if (seq === seqRef.current) setPlayingPair(false);
-          };
-          el.onerror = fallbackSpeak;
-          void playElementUrl(el, rightRes, playbackRate).catch(fallbackSpeak);
+          el.onended = clearPlaying;
+          el.onerror = clearPlaying;
+          void playElementUrl(el, rightRes, playbackRate).catch(clearPlaying);
         }, speechSpeed === "slow" ? 550 : 350);
       };
-      el.onerror = fallbackSpeak;
-      void playElementUrl(el, leftRes, playbackRate).catch(fallbackSpeak);
+      el.onerror = clearPlaying;
+      void playElementUrl(el, leftRes, playbackRate).catch(clearPlaying);
     });
   };
 
@@ -239,55 +211,34 @@ export function DailyWarmupModal({
     stopAudio();
     const seq = seqRef.current;
 
-    const fallbackSpeak = () => {
-      if (seq !== seqRef.current) return;
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        setSpeakingUpgrade(false);
-        return;
-      }
-      try {
-        const u = new SpeechSynthesisUtterance(upgrade.sayThis);
-        u.lang = accent.languageCode;
-        u.rate = speechSpeed === "slow" ? 0.78 : 0.94;
-        u.onend = () => {
-          if (seq === seqRef.current) setSpeakingUpgrade(false);
-        };
-        u.onerror = () => {
-          if (seq === seqRef.current) setSpeakingUpgrade(false);
-        };
-        setSpeakingUpgrade(true);
-        window.speechSynthesis.speak(u);
-      } catch {
-        setSpeakingUpgrade(false);
-      }
+    const clearSpeaking = () => {
+      if (seq === seqRef.current) setSpeakingUpgrade(false);
     };
 
     const staticUrl = getOfflineUpgradeAudio(accentId, upgrade.id).url;
-    if (staticUrl) {
-      if (!audioRef.current) {
-        const el = new Audio();
-        el.preload = "auto";
-        el.setAttribute("playsinline", "");
-        audioRef.current = el;
-      }
-      const el = audioRef.current;
-      el.onended = () => {
-        if (seq === seqRef.current) setSpeakingUpgrade(false);
-      };
-      el.onerror = fallbackSpeak;
-      setSpeakingUpgrade(true);
-      void resolveCachedAudioUrl(staticUrl, 4000).then((resolved) => {
-        if (seq !== seqRef.current) return;
-        if (!resolved) {
-          fallbackSpeak();
-          return;
-        }
-        void playElementUrl(el, resolved, playbackRate).catch(fallbackSpeak);
-      });
+    if (!staticUrl) {
+      clearSpeaking();
       return;
     }
 
-    fallbackSpeak();
+    if (!audioRef.current) {
+      const el = new Audio();
+      el.preload = "auto";
+      el.setAttribute("playsinline", "");
+      audioRef.current = el;
+    }
+    const el = audioRef.current;
+    el.onended = clearSpeaking;
+    el.onerror = clearSpeaking;
+    setSpeakingUpgrade(true);
+    void resolveCachedAudioUrlWithRetry(staticUrl, 8000).then((resolved) => {
+      if (seq !== seqRef.current) return;
+      if (!resolved) {
+        clearSpeaking();
+        return;
+      }
+      void playElementUrl(el, resolved, playbackRate).catch(clearSpeaking);
+    });
   };
 
   const handleFinish = () => {

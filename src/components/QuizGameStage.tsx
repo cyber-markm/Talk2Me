@@ -9,13 +9,13 @@ import {
   CheckCircle2,
   Ear,
   Flame,
-  Globe2,
   MessageSquareQuote,
   RotateCcw,
   Trophy,
   Volume2,
   XCircle,
 } from "lucide-react";
+import { AccentSwitcherPill } from "@/components/AccentSwitcherPill";
 import { getAccentById } from "@/lib/accents";
 import {
   getOfflineDrillWordUrl,
@@ -24,7 +24,7 @@ import {
 import {
   playElementUrl,
   prefetchAudioUrl,
-  resolveCachedAudioUrl,
+  resolveCachedAudioUrlWithRetry,
 } from "@/lib/offline-audio-player";
 import { PHRASE_UPGRADES, type PhraseUpgradeCard } from "@/lib/phrase-upgrades";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
@@ -52,6 +52,7 @@ interface SwapQuestion {
 
 interface QuizGameStageProps {
   accentId: AccentId;
+  onSelectAccent: (accentId: AccentId) => void;
   speechSpeed: "normal" | "slow";
   onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
@@ -135,6 +136,7 @@ function getComboLabel(combo: number): string | null {
 
 export function QuizGameStage({
   accentId,
+  onSelectAccent,
   speechSpeed,
   onChangeSpeechSpeed,
   nativeLanguage,
@@ -187,13 +189,6 @@ export function QuizGameStage({
         // ignore
       }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     setPlayingKey(null);
   }, []);
 
@@ -208,13 +203,6 @@ export function QuizGameStage({
         el.removeAttribute("src");
         audioRef.current = null;
       }
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
-      }
     };
   }, []);
 
@@ -222,60 +210,34 @@ export function QuizGameStage({
     (
       key: string,
       url: string | undefined,
-      fallbackText: string,
+      _fallbackText: string,
       rate = 1
     ) => {
       stopAudio();
       const seq = seqRef.current;
-      const playSpeechFallback = () => {
-        if (seq !== seqRef.current) return;
-        if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-          setPlayingKey(null);
-          return;
-        }
-        try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(fallbackText);
-          u.lang = accent.languageCode;
-          u.rate = rate;
-          u.onend = () => {
-            if (seq === seqRef.current) setPlayingKey(null);
-          };
-          u.onerror = () => {
-            if (seq === seqRef.current) setPlayingKey(null);
-          };
-          setPlayingKey(key);
-          window.speechSynthesis.speak(u);
-        } catch {
-          if (seq === seqRef.current) setPlayingKey(null);
-        }
+      const clearPlaying = () => {
+        if (seq === seqRef.current) setPlayingKey(null);
       };
 
       if (!url) {
-        playSpeechFallback();
+        clearPlaying();
         return;
       }
 
       const el = getAudio();
-      el.onended = () => {
-        if (seq === seqRef.current) setPlayingKey(null);
-      };
-      el.onerror = () => {
-        if (seq === seqRef.current) playSpeechFallback();
-      };
+      el.onended = clearPlaying;
+      el.onerror = clearPlaying;
       setPlayingKey(key);
-      void resolveCachedAudioUrl(url, 4000).then((resolved) => {
+      void resolveCachedAudioUrlWithRetry(url, 8000).then((resolved) => {
         if (seq !== seqRef.current) return;
         if (!resolved) {
-          playSpeechFallback();
+          clearPlaying();
           return;
         }
-        void playElementUrl(el, resolved, rate).catch(() => {
-          if (seq === seqRef.current) playSpeechFallback();
-        });
+        void playElementUrl(el, resolved, rate).catch(clearPlaying);
       });
     },
-    [stopAudio, accent.languageCode]
+    [stopAudio]
   );
 
   const resetRound = useCallback(
@@ -437,10 +399,13 @@ export function QuizGameStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
-            <Globe2 className="h-3 w-3" />
-            {accent.regionBadge} · {accent.shortLabel}
-          </span>
+          <AccentSwitcherPill
+            accentId={accentId}
+            onSelectAccent={(next) => {
+              stopAudio();
+              onSelectAccent(next);
+            }}
+          />
           <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
             {(["normal", "slow"] as const).map((s) => (
               <button

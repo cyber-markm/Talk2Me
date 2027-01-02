@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { resolvePrimaryAccentVoice } from "@/lib/accent-voices";
 import { getAccentById } from "@/lib/accents";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { validateAccentId } from "@/lib/validation";
@@ -54,53 +55,75 @@ export async function GET(request: Request) {
 
   const accent = getAccentById(accentId);
 
+  const ttsModels = [
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts",
+  ] as const;
+
   try {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: { apiVersion: "v1beta" },
     });
+    const voice = await resolvePrimaryAccentVoice(ai, accent);
 
-    const interaction = await ai.interactions.create(
-      {
-        model: "gemini-3.8-flash-lite-tts",
-        store: false,
-        input: [
+    let audioData: string | undefined;
+    let mimeType = "audio/wav";
+    let lastErr: unknown = null;
+
+    for (const model of ttsModels) {
+      try {
+        const interaction = await ai.interactions.create(
           {
-            type: "user_input",
-            content: [
+            model,
+            store: false,
+            input: [
               {
-                type: "text",
-                text: accent.previewLine,
-                annotations: [
+                type: "user_input",
+                content: [
                   {
-                    type: "speech_metadata",
-                    style: accent.previewStyle,
+                    type: "text",
+                    text: accent.previewLine,
+                    annotations: [
+                      {
+                        type: "speech_metadata",
+                        style: accent.previewStyle,
+                      },
+                    ],
                   },
                 ],
               },
             ],
-          },
-        ],
-        response_format: { type: "audio" },
-        generation_config: {
-          speech_config: [
-            {
-              voice: accent.fallbackVoice,
-              language: accent.languageCode,
+            response_format: { type: "audio" },
+            generation_config: {
+              speech_config: [
+                {
+                  voice,
+                  language: accent.languageCode,
+                },
+              ],
             },
-          ],
-        },
-        api_version: "v1beta",
-      },
-      { maxRetries: 0, timeout_ms: 8000 }
-    );
+            api_version: "v1beta",
+          },
+          { maxRetries: 0, timeout_ms: 7500 }
+        );
 
-    const audioData = interaction.output_audio?.data;
-    if (!audioData) {
-      throw new Error("TTS returned no audio data");
+        if (interaction.output_audio?.data) {
+          audioData = interaction.output_audio.data;
+          mimeType = interaction.output_audio.mime_type || "audio/wav";
+          break;
+        }
+      } catch (err) {
+        lastErr = err;
+      }
     }
 
-    const mimeType = interaction.output_audio?.mime_type || "audio/wav";
+    if (!audioData) {
+      throw lastErr instanceof Error
+        ? lastErr
+        : new Error("TTS returned no audio data");
+    }
+
     const bytes = new Uint8Array(Buffer.from(audioData, "base64"));
 
     previewCache.set(accentId, { bytes, mimeType });

@@ -8,12 +8,12 @@ import {
   BookmarkCheck,
   Check,
   CheckCircle2,
-  Globe2,
   Loader2,
   Mic,
   Square,
   Volume2,
 } from "lucide-react";
+import { AccentSwitcherPill } from "@/components/AccentSwitcherPill";
 import { getAccentById } from "@/lib/accents";
 import {
   getOfflineDrillDeckCoverage,
@@ -23,7 +23,7 @@ import {
 import {
   playElementUrl,
   prefetchAudioUrl,
-  resolveCachedAudioUrl,
+  resolveCachedAudioUrlWithRetry,
 } from "@/lib/offline-audio-player";
 import { SOUND_DRILL_DECKS } from "@/lib/sound-drills";
 import { playSuccessChime } from "@/lib/sound-fx";
@@ -37,6 +37,7 @@ import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 interface SoundDrillsStageProps {
   accentId: AccentId;
+  onSelectAccent: (accentId: AccentId) => void;
   speechSpeed: "normal" | "slow";
   onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
@@ -57,6 +58,7 @@ interface SoundDrillsStageProps {
 
 export function SoundDrillsStage({
   accentId,
+  onSelectAccent,
   speechSpeed,
   onChangeSpeechSpeed,
   nativeLanguage,
@@ -141,13 +143,6 @@ export function SoundDrillsStage({
         // ignore if not ready
       }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     setLoadingItemKey(null);
     setPlayingItemKey(null);
   };
@@ -217,42 +212,10 @@ export function SoundDrillsStage({
     };
   }, []);
 
-  const playBrowserFallback = (
-    itemKey: string,
-    fallbackText: string,
-    seq: number
-  ) => {
-    if (seq !== playbackSeqRef.current) return;
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+  const clearPlaybackState = (seq: number) => {
+    if (seq === playbackSeqRef.current) {
       setLoadingItemKey(null);
       setPlayingItemKey(null);
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(fallbackText);
-      utterance.lang = accent.languageCode;
-      utterance.rate = speechSpeed === "slow" ? 0.72 : 0.95;
-      const voices = window.speechSynthesis.getVoices();
-      const match =
-        voices.find(
-          (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
-        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
-      if (match) utterance.voice = match;
-      utterance.onend = () => {
-        if (seq === playbackSeqRef.current) setPlayingItemKey(null);
-      };
-      utterance.onerror = () => {
-        if (seq === playbackSeqRef.current) setPlayingItemKey(null);
-      };
-      setLoadingItemKey(null);
-      setPlayingItemKey(itemKey);
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      if (seq === playbackSeqRef.current) {
-        setLoadingItemKey(null);
-        setPlayingItemKey(null);
-      }
     }
   };
 
@@ -261,42 +224,35 @@ export function SoundDrillsStage({
     staticOrBlobUrl: string,
     rate: number,
     seq: number,
-    fallbackText: string,
     isBlob = false
   ) => {
     const el = getPlaybackAudioElement();
     el.onended = () => {
       if (seq === playbackSeqRef.current) setPlayingItemKey(null);
     };
-    el.onerror = () => {
-      if (seq === playbackSeqRef.current) {
-        playBrowserFallback(itemKey, fallbackText, seq);
-      }
-    };
+    el.onerror = () => clearPlaybackState(seq);
     if (isBlob) {
       setLoadingItemKey(null);
       setPlayingItemKey(itemKey);
-      void playElementUrl(el, staticOrBlobUrl, rate).catch(() => {
-        if (seq === playbackSeqRef.current) {
-          playBrowserFallback(itemKey, fallbackText, seq);
-        }
-      });
+      void playElementUrl(el, staticOrBlobUrl, rate).catch(() =>
+        clearPlaybackState(seq)
+      );
       return;
     }
     setLoadingItemKey(null);
     setPlayingItemKey(itemKey);
-    void resolveCachedAudioUrl(staticOrBlobUrl, 4000).then((resolved) => {
-      if (seq !== playbackSeqRef.current) return;
-      if (!resolved) {
-        playBrowserFallback(itemKey, fallbackText, seq);
-        return;
-      }
-      void playElementUrl(el, resolved, rate).catch(() => {
-        if (seq === playbackSeqRef.current) {
-          playBrowserFallback(itemKey, fallbackText, seq);
+    void resolveCachedAudioUrlWithRetry(staticOrBlobUrl, 8000).then(
+      (resolved) => {
+        if (seq !== playbackSeqRef.current) return;
+        if (!resolved) {
+          clearPlaybackState(seq);
+          return;
         }
-      });
-    });
+        void playElementUrl(el, resolved, rate).catch(() =>
+          clearPlaybackState(seq)
+        );
+      }
+    );
   };
 
   useEffect(() => {
@@ -326,7 +282,7 @@ export function SoundDrillsStage({
       if (itemKey === "sentence") {
         const sent = getOfflineDrillSentenceUrl(accentId, activeDeck.id);
         if (sent.url && (!requireExact || sent.exact)) {
-          playUrlInstant(itemKey, sent.url, sentenceRate, seq, fallbackText);
+          playUrlInstant(itemKey, sent.url, sentenceRate, seq);
           return true;
         }
         return false;
@@ -339,7 +295,7 @@ export function SoundDrillsStage({
         if (!word) return false;
         const entry = getOfflineDrillWordUrl(accentId, activeDeck.id, word);
         if (entry.url && (!requireExact || entry.exact)) {
-          playUrlInstant(itemKey, entry.url, wordRate, seq, fallbackText);
+          playUrlInstant(itemKey, entry.url, wordRate, seq);
           return true;
         }
         return false;
@@ -359,12 +315,12 @@ export function SoundDrillsStage({
           setLoadingItemKey(null);
           setPlayingItemKey(itemKey);
           void Promise.all([
-            resolveCachedAudioUrl(leftEntry.url, 4000),
-            resolveCachedAudioUrl(rightEntry.url, 4000),
+            resolveCachedAudioUrlWithRetry(leftEntry.url, 8000),
+            resolveCachedAudioUrlWithRetry(rightEntry.url, 8000),
           ]).then(([leftRes, rightRes]) => {
             if (seq !== playbackSeqRef.current) return;
             if (!leftRes || !rightRes) {
-              playBrowserFallback(itemKey, fallbackText, seq);
+              clearPlaybackState(seq);
               return;
             }
             el.onended = () => {
@@ -373,19 +329,13 @@ export function SoundDrillsStage({
               pairTimerRef.current = setTimeout(() => {
                 pairTimerRef.current = null;
                 if (seq !== playbackSeqRef.current) return;
-                playUrlInstant(itemKey, rightRes, wordRate, seq, fallbackText, true);
+                playUrlInstant(itemKey, rightRes, wordRate, seq, true);
               }, gapMs);
             };
-            el.onerror = () => {
-              if (seq === playbackSeqRef.current) {
-                playBrowserFallback(itemKey, fallbackText, seq);
-              }
-            };
-            void playElementUrl(el, leftRes, wordRate).catch(() => {
-              if (seq === playbackSeqRef.current) {
-                playBrowserFallback(itemKey, fallbackText, seq);
-              }
-            });
+            el.onerror = () => clearPlaybackState(seq);
+            void playElementUrl(el, leftRes, wordRate).catch(() =>
+              clearPlaybackState(seq)
+            );
           });
           return true;
         }
@@ -393,52 +343,20 @@ export function SoundDrillsStage({
       return false;
     };
 
-    const tryMatchingDeviceAccentVoice = (): boolean => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        return false;
-      }
-      const targetLang = accent.languageCode.toLowerCase();
-      const voices = window.speechSynthesis.getVoices();
-      const exactMatch = voices.find((v) =>
-        v.lang.toLowerCase().startsWith(targetLang)
-      );
-      if (!exactMatch) return false;
-      try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(fallbackText);
-        utterance.voice = exactMatch;
-        utterance.lang = accent.languageCode;
-        utterance.rate = speechSpeed === "slow" ? 0.72 : 0.95;
-        utterance.onend = () => {
-          if (seq === playbackSeqRef.current) setPlayingItemKey(null);
-        };
-        utterance.onerror = () => {
-          if (seq === playbackSeqRef.current) setPlayingItemKey(null);
-        };
-        setLoadingItemKey(null);
-        setPlayingItemKey(itemKey);
-        window.speechSynthesis.speak(utterance);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
-    // 1. Play exact pre-generated offline clip for this accent immediately (<5ms, $0 API)
+    // 1. Play exact pre-generated offline studio clip for this accent immediately (<5ms, $0 API)
     if (tryBundledOffline(true)) return;
 
-    // 2. Otherwise check in-memory accent cache, then live TTS API, then matching locale voice
+    // 2. Otherwise check in-memory accent cache, then expressive live TTS API
     const cacheKey = `${accentId}:${activeDeck.id}:${itemKey}:${speechSpeed}`;
     const cachedUrl = blobCacheRef.current.get(cacheKey);
     if (cachedUrl) {
-      playUrlInstant(itemKey, cachedUrl, 1.0, seq, fallbackText, true);
+      playUrlInstant(itemKey, cachedUrl, 1.0, seq, true);
       return;
     }
 
     if (!usingNaturalVoice) {
-      if (tryMatchingDeviceAccentVoice()) return;
       if (tryBundledOffline(false)) return;
-      playBrowserFallback(itemKey, fallbackText, seq);
+      clearPlaybackState(seq);
       return;
     }
 
@@ -459,7 +377,7 @@ export function SoundDrillsStage({
 
     setLoadingItemKey(itemKey);
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 5500);
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
     try {
       const qs = new URLSearchParams({
         deck: activeDeck.id,
@@ -474,12 +392,11 @@ export function SoundDrillsStage({
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       blobCacheRef.current.set(cacheKey, url);
-      playUrlInstant(itemKey, url, 1.0, seq, fallbackText, true);
+      playUrlInstant(itemKey, url, 1.0, seq, true);
     } catch {
       if (seq !== playbackSeqRef.current) return;
-      if (tryMatchingDeviceAccentVoice()) return;
       if (tryBundledOffline(false)) return;
-      playBrowserFallback(itemKey, fallbackText, seq);
+      clearPlaybackState(seq);
     } finally {
       window.clearTimeout(timeoutId);
     }
@@ -675,10 +592,13 @@ export function SoundDrillsStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
-            <Globe2 className="h-3 w-3" />
-            {accent.regionBadge} · {accent.shortLabel}
-          </span>
+          <AccentSwitcherPill
+            accentId={accentId}
+            onSelectAccent={(next) => {
+              stopPlayback();
+              onSelectAccent(next);
+            }}
+          />
           <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
             {(["normal", "slow"] as const).map((mode) => (
               <button

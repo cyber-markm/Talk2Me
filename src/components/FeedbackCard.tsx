@@ -26,7 +26,7 @@ import { computeCallStats } from "@/lib/call-stats";
 import { findOfflineClipsForPhrase } from "@/lib/offline-audio-lookup";
 import {
   playElementUrl,
-  resolveCachedAudioUrl,
+  resolveCachedAudioUrlWithRetry,
 } from "@/lib/offline-audio-player";
 import { getScenarioByConfig } from "@/lib/scenarios";
 import { shareOrDownloadScorecard } from "@/lib/share-card";
@@ -118,6 +118,7 @@ export function FeedbackCard({
   );
   const [loadingUpgradeIdx, setLoadingUpgradeIdx] = useState<number | null>(null);
   const [playingUpgradeIdx, setPlayingUpgradeIdx] = useState<number | null>(null);
+  const [audioNotice, setAudioNotice] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const blobCacheRef = useRef<Map<string, string>>(new Map());
   const playbackSeqRef = useRef(0);
@@ -144,13 +145,6 @@ export function FeedbackCard({
         // ignore
       }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     setLoadingUpgradeIdx(null);
     setPlayingUpgradeIdx(null);
   };
@@ -167,52 +161,10 @@ export function FeedbackCard({
         el.removeAttribute("src");
         audioRef.current = null;
       }
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
-      }
       cache.forEach((url) => URL.revokeObjectURL(url));
       cache.clear();
     };
   }, []);
-
-  const playUpgradeFallback = (idx: number, phrase: string, seq: number) => {
-    if (seq !== playbackSeqRef.current) return;
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      setLoadingUpgradeIdx(null);
-      setPlayingUpgradeIdx(null);
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(phrase);
-      utterance.lang = accent.languageCode;
-      utterance.rate = speechSpeed === "slow" ? 0.78 : 0.94;
-      const voices = window.speechSynthesis.getVoices();
-      const match =
-        voices.find(
-          (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
-        ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
-      if (match) utterance.voice = match;
-      utterance.onend = () => {
-        if (seq === playbackSeqRef.current) setPlayingUpgradeIdx(null);
-      };
-      utterance.onerror = () => {
-        if (seq === playbackSeqRef.current) setPlayingUpgradeIdx(null);
-      };
-      setLoadingUpgradeIdx(null);
-      setPlayingUpgradeIdx(idx);
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      if (seq === playbackSeqRef.current) {
-        setLoadingUpgradeIdx(null);
-        setPlayingUpgradeIdx(null);
-      }
-    }
-  };
 
   const handleListenUpgrade = async (idx: number, phrase: string) => {
     if (playingUpgradeIdx === idx || loadingUpgradeIdx === idx) {
@@ -220,6 +172,7 @@ export function FeedbackCard({
       return;
     }
     stopUpgradeAudio();
+    setAudioNotice(null);
     const seq = playbackSeqRef.current;
 
     if (!audioRef.current) {
@@ -230,29 +183,29 @@ export function FeedbackCard({
     }
     const el = audioRef.current;
 
+    const clearUpgradeAudio = () => {
+      if (seq === playbackSeqRef.current) {
+        setLoadingUpgradeIdx(null);
+        setPlayingUpgradeIdx(null);
+      }
+    };
+
     const playUrl = (url: string) => {
       if (seq !== playbackSeqRef.current) return;
-      el.onended = () => {
-        if (seq === playbackSeqRef.current) setPlayingUpgradeIdx(null);
-      };
-      el.onerror = () => {
-        if (seq === playbackSeqRef.current) {
-          playUpgradeFallback(idx, phrase, seq);
-        }
-      };
+      el.onended = clearUpgradeAudio;
+      el.onerror = clearUpgradeAudio;
       setLoadingUpgradeIdx(null);
       setPlayingUpgradeIdx(idx);
-      void playElementUrl(el, url, playbackRate).catch(() => {
-        if (seq === playbackSeqRef.current) {
-          playUpgradeFallback(idx, phrase, seq);
-        }
-      });
+      void playElementUrl(el, url, playbackRate).catch(clearUpgradeAudio);
     };
 
     const offlineUrls = findOfflineClipsForPhrase(config.accentId, phrase);
     if (offlineUrls.length === 1) {
       setPlayingUpgradeIdx(idx);
-      const resolved = await resolveCachedAudioUrl(offlineUrls[0], 4000);
+      const resolved = await resolveCachedAudioUrlWithRetry(
+        offlineUrls[0],
+        8000
+      );
       if (seq !== playbackSeqRef.current) return;
       if (resolved) {
         playUrl(resolved);
@@ -261,7 +214,10 @@ export function FeedbackCard({
     }
 
     if (!isOnline || apiConfigured === false) {
-      playUpgradeFallback(idx, phrase, seq);
+      clearUpgradeAudio();
+      setAudioNotice(
+        "Connect to the internet to hear this upgrade in a natural human voice."
+      );
       return;
     }
 
@@ -288,7 +244,7 @@ export function FeedbackCard({
 
     setLoadingUpgradeIdx(idx);
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
     try {
       const res = await fetch("/api/phrasebook-audio", {
         method: "POST",
@@ -302,7 +258,10 @@ export function FeedbackCard({
       blobCacheRef.current.set(cacheKey, url);
       playUrl(url);
     } catch {
-      playUpgradeFallback(idx, phrase, seq);
+      clearUpgradeAudio();
+      setAudioNotice(
+        "Couldn't load the natural voice right now — please try again in a moment."
+      );
     } finally {
       window.clearTimeout(timeoutId);
     }
@@ -743,6 +702,11 @@ export function FeedbackCard({
                 <MessageSquareQuote className="h-4 w-4 text-[#8C6B23] dark:text-[#D8BE82]" />
                 Sound More Native (Upgrades from Your Call)
               </h3>
+              {audioNotice && (
+                <p className="rounded-xl border border-[#DEC994] bg-[#FBF6E8] px-3 py-2 text-xs font-medium text-[#6B5016] dark:border-[#C9A962]/30 dark:bg-[#101B33] dark:text-[#E2CB92]">
+                  {audioNotice}
+                </p>
+              )}
               <div className="space-y-3">
                 {feedback.naturalUpgrades.map((upgrade, idx) => {
                   const isSaved = savedSet.has(

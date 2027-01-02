@@ -41,6 +41,16 @@ export async function resolveCachedAudioUrl(
   return promise;
 }
 
+export async function resolveCachedAudioUrlWithRetry(
+  staticUrl: string,
+  timeoutMs = 8000
+): Promise<string | null> {
+  const first = await resolveCachedAudioUrl(staticUrl, timeoutMs);
+  if (first) return first;
+  await new Promise((r) => window.setTimeout(r, 250));
+  return resolveCachedAudioUrl(staticUrl, timeoutMs);
+}
+
 export function prefetchAudioUrl(staticUrl: string | undefined): void {
   if (!staticUrl || typeof window === "undefined") return;
   if (blobUrlCache.has(staticUrl) || inFlightCache.has(staticUrl)) return;

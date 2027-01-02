@@ -8,18 +8,18 @@ import {
   BookmarkCheck,
   Check,
   CheckCircle2,
-  Globe2,
   Mic,
   Square,
   Volume2,
   WifiOff,
 } from "lucide-react";
+import { AccentSwitcherPill } from "@/components/AccentSwitcherPill";
 import { getAccentById } from "@/lib/accents";
 import { getOfflineUpgradeAudio } from "@/lib/offline-audio-lookup";
 import {
   playElementUrl,
   prefetchAudioUrl,
-  resolveCachedAudioUrl,
+  resolveCachedAudioUrlWithRetry,
 } from "@/lib/offline-audio-player";
 import {
   PHRASE_UPGRADES,
@@ -37,6 +37,7 @@ import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 interface PhraseUpgradesStageProps {
   accentId: AccentId;
+  onSelectAccent: (accentId: AccentId) => void;
   speechSpeed: "normal" | "slow";
   onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
@@ -55,6 +56,7 @@ interface PhraseUpgradesStageProps {
 
 export function PhraseUpgradesStage({
   accentId,
+  onSelectAccent,
   speechSpeed,
   onChangeSpeechSpeed,
   nativeLanguage,
@@ -131,13 +133,6 @@ export function PhraseUpgradesStage({
         // ignore
       }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     setIsSpeaking(false);
   };
 
@@ -199,62 +194,36 @@ export function PhraseUpgradesStage({
     stopSpeech();
     const seq = seqRef.current;
 
-    const speakFallback = () => {
-      if (seq !== seqRef.current) return;
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        setIsSpeaking(false);
-        return;
-      }
-      try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(activeCard.sayThis);
-        utterance.lang = accent.languageCode;
-        utterance.rate = speechSpeed === "slow" ? 0.78 : 0.94;
-        const voices = window.speechSynthesis.getVoices();
-        const match =
-          voices.find(
-            (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
-          ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
-        if (match) utterance.voice = match;
-        utterance.onend = () => {
-          if (seq === seqRef.current) setIsSpeaking(false);
-        };
-        utterance.onerror = () => {
-          if (seq === seqRef.current) setIsSpeaking(false);
-        };
-        setIsSpeaking(true);
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        if (seq === seqRef.current) setIsSpeaking(false);
-      }
+    const clearSpeaking = () => {
+      if (seq === seqRef.current) setIsSpeaking(false);
     };
 
-    if (staticUpgradeUrl) {
-      if (!audioRef.current) {
-        const el = new Audio();
-        el.preload = "auto";
-        el.setAttribute("playsinline", "");
-        audioRef.current = el;
-      }
-      const el = audioRef.current;
-      el.onended = () => {
-        if (seq === seqRef.current) setIsSpeaking(false);
-      };
-      el.onerror = speakFallback;
-      const rate = speechSpeed === "slow" ? 0.8 : 1.0;
-      setIsSpeaking(true);
-      void resolveCachedAudioUrl(staticUpgradeUrl, 4000).then((resolved) => {
-        if (seq !== seqRef.current) return;
-        if (!resolved) {
-          speakFallback();
-          return;
-        }
-        void playElementUrl(el, resolved, rate).catch(speakFallback);
-      });
+    if (!staticUpgradeUrl) {
+      clearSpeaking();
       return;
     }
 
-    speakFallback();
+    if (!audioRef.current) {
+      const el = new Audio();
+      el.preload = "auto";
+      el.setAttribute("playsinline", "");
+      audioRef.current = el;
+    }
+    const el = audioRef.current;
+    el.onended = clearSpeaking;
+    el.onerror = clearSpeaking;
+    const rate = speechSpeed === "slow" ? 0.8 : 1.0;
+    setIsSpeaking(true);
+    void resolveCachedAudioUrlWithRetry(staticUpgradeUrl, 8000).then(
+      (resolved) => {
+        if (seq !== seqRef.current) return;
+        if (!resolved) {
+          clearSpeaking();
+          return;
+        }
+        void playElementUrl(el, resolved, rate).catch(clearSpeaking);
+      }
+    );
   };
 
   const startRecording = async () => {
@@ -442,10 +411,13 @@ export function PhraseUpgradesStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
-            <Globe2 className="h-3 w-3" />
-            {accent.regionBadge} · {accent.shortLabel}
-          </span>
+          <AccentSwitcherPill
+            accentId={accentId}
+            onSelectAccent={(next) => {
+              stopSpeech();
+              onSelectAccent(next);
+            }}
+          />
           <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
             {(["normal", "slow"] as const).map((mode) => (
               <button

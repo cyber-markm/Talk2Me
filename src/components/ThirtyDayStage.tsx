@@ -9,12 +9,11 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Globe2,
   Play,
   Share2,
   Trophy,
 } from "lucide-react";
-import { getAccentById } from "@/lib/accents";
+import { AccentSwitcherPill } from "@/components/AccentSwitcherPill";
 import { shareTalk2MeApp } from "@/lib/share-app";
 import { playTapChime } from "@/lib/sound-fx";
 import {
@@ -27,6 +26,7 @@ import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 interface ThirtyDayStageProps {
   accentId: AccentId;
+  onSelectAccent: (accentId: AccentId) => void;
   completedDays: number[];
   nativeLanguage: NativeLanguageId;
   onToggleDayComplete: (day: number) => void;
@@ -43,13 +43,13 @@ const MILESTONE_DAYS = [
 
 export function ThirtyDayStage({
   accentId,
+  onSelectAccent,
   completedDays,
   nativeLanguage,
   onToggleDayComplete,
   onLaunchTask,
   onBack,
 }: ThirtyDayStageProps) {
-  const accent = getAccentById(accentId);
   const initialDay = getNextProgramDay(completedDays);
   const [selectedDayNum, setSelectedDayNum] = useState<number>(initialDay);
   const [shareState, setShareState] = useState<null | "shared" | "copied">(null);
@@ -111,10 +111,10 @@ export function ThirtyDayStage({
           Back to Home
         </button>
 
-        <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
-          <Globe2 className="h-3 w-3" />
-          {accent.regionBadge} · {accent.shortLabel}
-        </span>
+        <AccentSwitcherPill
+          accentId={accentId}
+          onSelectAccent={onSelectAccent}
+        />
       </div>
 
       {/* Hero Progress Card */}

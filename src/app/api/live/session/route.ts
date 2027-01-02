@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
-import { getAccentById, type AccentOption } from "@/lib/accents";
+import { pickAccentVoice, resolveAccentVoicePool } from "@/lib/accent-voices";
+import { getAccentById } from "@/lib/accents";
 import {
   DAILY_LIMITS,
   checkGlobalDailyLimit,
@@ -21,89 +22,11 @@ import {
   validatePace,
   validateScenarioId,
 } from "@/lib/validation";
-import type { AccentId, SessionConfig } from "@/lib/types";
-
-const voicePoolCache = new Map<AccentId, string[]>();
-const NEUTRAL_VOICE_POOL = ["Fola", "Sulafat", "Callirrhoe", "Aoede"];
+import type { SessionConfig } from "@/lib/types";
 
 function isValidApiKey(key: string | undefined): key is string {
   const trimmed = key?.trim() ?? "";
   return trimmed.length > 0 && trimmed !== "your_gemini_api_key_here";
-}
-
-function dedupeVoices(voices: Array<string | undefined>): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of voices) {
-    const trimmed = v?.trim();
-    if (!trimmed) continue;
-    if (seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    out.push(trimmed);
-  }
-  return out;
-}
-
-async function resolveAccentVoicePool(
-  ai: GoogleGenAI,
-  accent: AccentOption
-): Promise<string[]> {
-  const cached = voicePoolCache.get(accent.id);
-  if (cached && cached.length > 0) return cached;
-
-  // Neutral business uses curated pool for crisp international delivery
-  if (accent.id === "neutral") {
-    const pool = dedupeVoices([accent.fallbackVoice, ...NEUTRAL_VOICE_POOL]);
-    voicePoolCache.set(accent.id, pool);
-    return pool;
-  }
-
-  try {
-    const response = await ai.voices.list({
-      language_code: [accent.languageCode],
-      type: ["prebuilt"],
-      contexts: ["Conversational"],
-      page_size: 12,
-    });
-
-    const voices = response.voices ?? [];
-    if (voices.length > 0) {
-      const filterLower = accent.accentFilter.toLowerCase();
-      const matched = voices.filter((v) =>
-        (v.accent ?? "").toLowerCase().includes(filterLower)
-      );
-      const ranked = matched.length > 0 ? [...matched, ...voices] : voices;
-      const pool = dedupeVoices([
-        ...ranked.map((v) => v.id || v.display_name),
-        accent.fallbackVoice,
-      ]).slice(0, 6);
-
-      if (pool.length < 2) {
-        pool.push("Fola");
-      }
-      voicePoolCache.set(accent.id, pool);
-      return pool;
-    }
-  } catch (err) {
-    console.warn(
-      `[Talk2Me] Could not list voices for ${accent.languageCode}, using fallback ${accent.fallbackVoice}:`,
-      err instanceof Error ? err.message : err
-    );
-  }
-
-  const fallbackPool = dedupeVoices([accent.fallbackVoice, "Fola"]);
-  voicePoolCache.set(accent.id, fallbackPool);
-  return fallbackPool;
-}
-
-function pickRotatingVoice(pool: string[], previousVoice?: string): string {
-  if (pool.length === 0) return "Fola";
-  if (pool.length === 1) return pool[0];
-  const candidates = previousVoice
-    ? pool.filter((voice) => voice !== previousVoice)
-    : pool;
-  const source = candidates.length > 0 ? candidates : pool;
-  return source[Math.floor(Math.random() * source.length)];
 }
 
 export async function POST(request: Request) {
@@ -182,7 +105,7 @@ export async function POST(request: Request) {
     const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
     const accent = getAccentById(config.accentId);
     const voicePool = await resolveAccentVoicePool(ai, accent);
-    const resolvedVoice = pickRotatingVoice(voicePool, previousVoice);
+    const resolvedVoice = pickAccentVoice(voicePool, previousVoice);
     const openingCue = buildOpeningCue(config);
 
     let resolvedModel: "gemini-live-1" | "gemini-live-duplex-1" =

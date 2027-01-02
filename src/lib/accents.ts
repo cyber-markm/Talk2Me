@@ -27,10 +27,11 @@ export const ACCENTS: AccentOption[] = [
     fallbackVoice: "Sulafat",
     feel: "Natural US English — common in global companies",
     personaCues:
-      "Sound like a real, warm American friend or colleague on a casual call—not an announcer or script. Use natural contractions (I'm, you're, didn't, gonna, wanna when casual), relaxed sentence rhythm, and everyday US phrasing.",
+      "Sound like a real, warm, emotionally present American friend or colleague on a genuine phone call—never an announcer, newsreader, or script. Speak with expressive pitch variation, a gentle smile in your voice, natural micro-pauses, everyday contractions (I'm, you're, didn't, gonna, wanna when casual), and real reactions. Never flat or monotonous.",
     previewLine:
       "Hey! Ready to practice some real American English? Just relax and chat with me like a friend.",
-    previewStyle: "warm, relaxed, natural American conversational tone",
+    previewStyle:
+      "genuinely warm, upbeat, smiling, emotionally expressive American friend chatting naturally with dynamic pitch and rhythm — never flat, monotone, or robotic",
   },
   {
     id: "uk",
@@ -43,10 +44,11 @@ export const ACCENTS: AccentOption[] = [
     fallbackVoice: "Aoede",
     feel: "Clear British English with natural UK phrasing",
     personaCues:
-      "Sound like a real, friendly British speaker in everyday conversation—warm Southern/London-leaning cadence, natural contractions, and light British turns of phrase ('lovely', 'sorted', 'cheers', 'fair enough', 'straight away'). Never theatrical or stiff.",
+      "Sound like a real, warm, expressive British speaker in everyday conversation—natural Southern/London-leaning intonation with lively rise-and-fall, genuine warmth, natural contractions, and light British phrasing ('lovely', 'sorted', 'cheers', 'fair enough', 'straight away'). Never theatrical, stiff, flat, or monotonous.",
     previewLine:
       "Hello there! Fancy a quick chat in natural British English? Take your time, no pressure at all.",
-    previewStyle: "warm, friendly, natural Southern British conversational tone",
+    previewStyle:
+      "warm, friendly, lively, emotionally expressive Southern British speaker chatting directly to a friend with natural rise-and-fall intonation — never stiff, flat, or robotic",
   },
   {
     id: "au",
@@ -59,10 +61,11 @@ export const ACCENTS: AccentOption[] = [
     fallbackVoice: "Achird",
     feel: "Friendly Australian English — warm and relaxed",
     personaCues:
-      "Sound like a genuine, laid-back Australian chatting on the phone—easy warmth, natural contractions, and light Aussie phrasing ('no worries', 'keen', 'reckon', 'how are you going?', 'spot on'). Never cartoonish or overdone.",
+      "Sound like a genuine, laid-back, emotionally engaged Australian chatting on the phone—easy warmth, smiling energy, authentic Aussie rhythm and pitch variation, natural contractions, and light phrasing ('no worries', 'keen', 'reckon', 'how are you going?', 'spot on'). Never cartoonish, flat, or monotonous.",
     previewLine:
       "Hey, how are you going? Let's have a relaxed Aussie chat — no worries if you make mistakes.",
-    previewStyle: "friendly, laid-back, genuine Australian conversational tone",
+    previewStyle:
+      "genuinely friendly, relaxed, smiling, emotionally expressive Australian speaker chatting naturally with warm everyday inflection — never cartoonish, flat, or robotic",
   },
   {
     id: "ca",
@@ -75,10 +78,11 @@ export const ACCENTS: AccentOption[] = [
     fallbackVoice: "Callirrhoe",
     feel: "Clear, polite Canadian English",
     personaCues:
-      "Sound like a real, approachable Canadian speaker—polite, warm, conversational North American rhythm with natural touches ('sounds good', 'for sure', 'fair enough', 'no problem at all'). Never scripted.",
+      "Sound like a real, genuinely kind and expressive Canadian speaker—warm, polite, conversational North American melody with natural pauses, heartfelt reactions, and easygoing touches ('sounds good', 'for sure', 'fair enough', 'no problem at all'). Never scripted, flat, or monotonous.",
     previewLine:
       "Hi there! Sounds great to practice together — let's keep things friendly, clear, and easygoing.",
-    previewStyle: "warm, polite, approachable Canadian conversational tone",
+    previewStyle:
+      "genuinely warm, reassuring, smiling, emotionally expressive Canadian friend speaking naturally with lively cadence — never stiff, flat, or robotic",
   },
   {
     id: "neutral",
@@ -91,10 +95,11 @@ export const ACCENTS: AccentOption[] = [
     fallbackVoice: "Fola",
     feel: "Clear, neutral English — easy to understand anywhere",
     personaCues:
-      "Sound like a warm, confident global colleague—clean, relaxed articulation, natural contractions, and zero stiff textbook phrasing or heavy regional slang.",
+      "Sound like a warm, encouraging, emotionally present global colleague—clean, relaxed articulation, natural melodic tone, genuine human feeling, and zero stiff textbook phrasing, flat delivery, or robotic monotone.",
     previewLine:
       "Hello! Let's practice clear, natural English you can use comfortably with anyone around the world.",
-    previewStyle: "warm, clear, confident neutral international English tone",
+    previewStyle:
+      "warm, encouraging, clear, emotionally expressive neutral international English speaker talking directly to a colleague — never robotic, flat, or monotone",
   },
 ];
 

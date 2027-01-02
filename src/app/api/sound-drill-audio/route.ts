@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { resolvePrimaryAccentVoice } from "@/lib/accent-voices";
 import { getAccentById } from "@/lib/accents";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import {
@@ -118,15 +119,19 @@ export async function GET(request: Request) {
   const accent = getAccentById(accentId);
   const style =
     speed === "slow"
-      ? `${accent.previewStyle}; ${deck.ttsStyleCue}; speaking slowly and deliberately with a clean pause so a learner can hear every sound clearly`
-      : `${accent.previewStyle}; ${deck.ttsStyleCue}`;
+      ? `${accent.previewStyle}; ${deck.ttsStyleCue}; speaking slowly, warmly, and encouragingly like a real human coach sitting across from you, with natural inflection and a clean pause — never robotic, flat, or monotone`
+      : `${accent.previewStyle}; ${deck.ttsStyleCue}; warm, encouraging, emotionally alive human coaching delivery with natural melody — never flat or robotic`;
 
-  const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"] as const;
+  const ttsModels = [
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts",
+  ] as const;
   try {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: { apiVersion: "v1beta" },
     });
+    const voice = await resolvePrimaryAccentVoice(ai, accent);
 
     let audioData: string | undefined;
     let mimeType = "audio/wav";
@@ -159,14 +164,14 @@ export async function GET(request: Request) {
             generation_config: {
               speech_config: [
                 {
-                  voice: accent.fallbackVoice,
+                  voice,
                   language: accent.languageCode,
                 },
               ],
             },
             api_version: "v1beta",
           },
-          { maxRetries: 0, timeout_ms: 4500 }
+          { maxRetries: 0, timeout_ms: 7500 }
         );
 
         if (interaction.output_audio?.data) {

@@ -7,25 +7,26 @@ import {
   BookmarkCheck,
   Check,
   CheckCircle2,
-  Globe2,
   Mic,
   Play,
   Square,
   Volume2,
   WifiOff,
 } from "lucide-react";
+import { AccentSwitcherPill } from "@/components/AccentSwitcherPill";
 import { getAccentById } from "@/lib/accents";
 import { getOfflineShadowingLineAudio } from "@/lib/offline-audio-lookup";
 import {
   playElementUrl,
   prefetchAudioUrl,
-  resolveCachedAudioUrl,
+  resolveCachedAudioUrlWithRetry,
 } from "@/lib/offline-audio-player";
 import { SHADOWING_DIALOGUES } from "@/lib/shadowing";
 import type { AccentId, NativeLanguageId } from "@/lib/types";
 
 interface ShadowingStageProps {
   accentId: AccentId;
+  onSelectAccent: (accentId: AccentId) => void;
   speechSpeed: "normal" | "slow";
   onChangeSpeechSpeed: (speed: "normal" | "slow") => void;
   nativeLanguage: NativeLanguageId;
@@ -44,6 +45,7 @@ interface ShadowingStageProps {
 
 export function ShadowingStage({
   accentId,
+  onSelectAccent,
   speechSpeed,
   onChangeSpeechSpeed,
   nativeLanguage,
@@ -120,13 +122,6 @@ export function ShadowingStage({
         // ignore
       }
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // ignore
-      }
-    }
     setPlayingKey(null);
   };
 
@@ -188,53 +183,26 @@ export function ShadowingStage({
       lineIdx
     ).url;
 
-    const fallbackSpeak = () => {
-      if (seq !== seqRef.current) return;
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        onComplete();
-        return;
-      }
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(line.text);
-        u.lang = accent.languageCode;
-        u.rate = speechSpeed === "slow" ? 0.78 : 0.94;
-        const voices = window.speechSynthesis.getVoices();
-        const match =
-          voices.find(
-            (v) => v.lang.toLowerCase() === accent.languageCode.toLowerCase()
-          ) ?? voices.find((v) => v.lang.toLowerCase().startsWith("en-"));
-        if (match) u.voice = match;
-        u.onend = () => {
-          if (seq === seqRef.current) onComplete();
-        };
-        u.onerror = () => {
-          if (seq === seqRef.current) onComplete();
-        };
-        window.speechSynthesis.speak(u);
-      } catch {
-        onComplete();
-      }
+    const finish = () => {
+      if (seq === seqRef.current) onComplete();
     };
 
-    if (staticUrl) {
-      const el = getAudioEl();
-      el.onended = () => {
-        if (seq === seqRef.current) onComplete();
-      };
-      el.onerror = fallbackSpeak;
-      void resolveCachedAudioUrl(staticUrl, 4000).then((resolved) => {
-        if (seq !== seqRef.current) return;
-        if (!resolved) {
-          fallbackSpeak();
-          return;
-        }
-        void playElementUrl(el, resolved, rate).catch(fallbackSpeak);
-      });
+    if (!staticUrl) {
+      finish();
       return;
     }
 
-    fallbackSpeak();
+    const el = getAudioEl();
+    el.onended = finish;
+    el.onerror = finish;
+    void resolveCachedAudioUrlWithRetry(staticUrl, 8000).then((resolved) => {
+      if (seq !== seqRef.current) return;
+      if (!resolved) {
+        finish();
+        return;
+      }
+      void playElementUrl(el, resolved, rate).catch(finish);
+    });
   };
 
   const handlePlayLine = (lineIdx: number) => {
@@ -401,10 +369,13 @@ export function ShadowingStage({
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#DEC994] bg-[#FBF6E8] px-2.5 py-1 text-[11px] font-bold text-[#7A5B1A] dark:border-[#C9A962]/30 dark:bg-[#14223E] dark:text-[#E2CB92]">
-            <Globe2 className="h-3 w-3" />
-            {accent.regionBadge} · {accent.shortLabel}
-          </span>
+          <AccentSwitcherPill
+            accentId={accentId}
+            onSelectAccent={(next) => {
+              stopAudio();
+              onSelectAccent(next);
+            }}
+          />
           <div className="inline-flex rounded-xl border border-[#E2DCD0] bg-[#F2EFE7] p-0.5 dark:border-[#1E2B45] dark:bg-[#0C1426]">
             {(["normal", "slow"] as const).map((mode) => (
               <button

@@ -684,6 +684,11 @@ Accent & Voice Style:
 - ${accent.personaCues}
 - Pace: ${pace.instruction}
 
+Emotional Presence & Expressive Delivery:
+- Bring genuine emotion and dynamic vocal tone to every single reply — NEVER sound flat, monotonous, robotic, or like a newsreader.
+- Let your voice smile on warm, encouraging, or exciting moments; soften gently with real empathy if the user shares stress or a tough problem; add a light natural chuckle when something is genuinely funny.
+- Use natural spoken pauses, subtle emphasis on key words, and varied pitch/energy just like a real human on a voice call.
+
 Sound 100% Human (NEVER Robotic):
 - Talk like a real person on a phone call, NOT an AI assistant or call-center script.
 - Use natural spoken contractions (I'm, you're, that's, didn't, we'll, it's) and genuine short reactions when they fit ("Oh nice!", "Totally get that.", "Wait, really?", "Oof, that sounds rough.", "Haha, fair enough.", "Gotcha.").
@@ -699,12 +704,12 @@ Sound 100% Human (NEVER Robotic):
 
 export function buildOpeningCue(config: SessionConfig): string {
   if (config.mode === "conversation" && config.customScenario?.trim()) {
-    return `The voice call just connected. Start right away in character for this practice situation: <user_custom_scenario>${config.customScenario.trim().slice(0, 300)}</user_custom_scenario>. Sound relaxed, spontaneous, and completely human—not scripted. Greet naturally in 1 to 2 short spoken sentences.`;
+    return `The voice call just connected. Start right away in character for this practice situation: <user_custom_scenario>${config.customScenario.trim().slice(0, 300)}</user_custom_scenario>. Speak with genuine warmth, smile-in-the-voice energy, and expressive natural cadence from your very first word — never flat or scripted. Greet naturally in 1 to 2 short spoken sentences.`;
   }
   const scenario = getScenarioByConfig(config);
   const roleSuffix =
     config.mode === "interview" && config.targetRole?.trim()
       ? ` for the ${config.targetRole.trim()} position`
       : "";
-  return `The voice call just connected. Start right away in character${roleSuffix}: ${scenario.openingGoal} Sound relaxed, warm, and genuinely human from your very first word—keep it to 1 to 2 short spoken sentences.`;
+  return `The voice call just connected. Start right away in character${roleSuffix}: ${scenario.openingGoal} Speak with genuine warmth, emotional presence, smile-in-the-voice energy, and expressive natural cadence from your very first word — never flat, monotone, or robotic. Keep it to 1 to 2 short spoken sentences.`;
 }
